@@ -1,0 +1,78 @@
+# 依赖与模型：体积大，但都能用一条 pip 命令装回来。
+# 如果你确实要连 vendor 一起分发，就把这行删掉，并保留里面所有 LICENSE / dist-info 文件。
+ocr/vendor/
+
+# 真实课表截图及其识别产物：含个人姓名、学号、校徽和教务系统界面，不要公开。
+ocr/samples/real_gdufe*
+ocr/samples/*_识别*
+
+# 生成的标注图（真实截图那一份同理）
+ocr/samples/*_标注.png
+
+# 构建产物（想发布单文件应用的话，把这两行删掉）
+# TimeMate.html
+# dist/
+
+# 临时与调试
+tmp-*/
+*.log
+__pycache__/
+*.pyc
+
+# 真实课表的标注图（同样是那张含个人信息的截图）
+docs/preview/ocr-real-gdufe.png
+
+# 个人课表导出文件（含真实课程/老师/地点，不要提交）
+我的课表*
+
+# 手机预览用的临时副本（tools/frame.html 会引用它）
+tools/_mobile.html
+
+# 部署包（由 打包上传用.bat 生成）
+上传用/
+
+# 含真实课程名/老师姓名的人工修正表，只在本机用，不提交
+tools/make-my-timetable.js
+
+# 分享包（由 tools/make-share.py 生成）
+分享包/
+
+# 本机私有隐私词表（打包前的扫描规则），只留模板在仓库里
+tools/隐私词表.json
+
+# 测试/审计临时文件（可能带着真实数据，绝不能提交或打包）
+tools/_*
+_*.html
+_*.txt
+
+# 部署用的压缩包（由 打包上传用.bat / make-deploy 生成）
+上传用.zip
+
+# 发给同学的成品（含真实课表，不进版本库）
+分享给同学/
+TimeMate-分享给同学.zip
+class-seed.json
+# 内置课表版成品：build.py 会把它嵌进 dist/class/index.html，里面是真实的班级课表。
+# 2026-10-24 起移出跟踪（本来一直跟着 git 走，等于把班级课表公开了）。
+dist/class/
+
+# 专属页：某个人自己的课表页（/u/<slug>/）
+#   个人页/     ← 放 <slug>.json 种子（谁的真课表都在这里）
+#   dist/u/     ← build.py 生成的成品（同样含真课表）
+# 两个都绝不能进仓库：路径会公开，内容是他本人的课表。
+个人页/
+dist/u/
+
+# 打包产物（都是给人发的成品）
+*.zip
+
+# 交接文档（给下一个接手的人/下一个对话看的，含本机运维细节，不进公开仓库）
+交接/
+# 本地 git bundle 备份（每个几 MB，且本身是仓库历史，绝不能进仓库）
+备份/
+
+# 识别服务的访问日志（谁连过、调过几次识别；本地文件，不进仓库）
+logs/
+
+ai.json
+ocr/ai.json

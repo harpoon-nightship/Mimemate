@@ -1,0 +1,33 @@
+# Cloudflare Pages / Workers 静态资源：自定义响应头
+#
+# 为什么需要这个文件：
+#   Cloudflare 按扩展名猜 Content-Type，而 .webmanifest 它不认识，
+#   会返回 application/octet-stream ✗ —— 浏览器要求 manifest 必须是 JSON 类型，
+#   否则手机上"添加到主屏幕"会失效（这个坑实测踩到过）。
+#
+# 另外给 index.html 和 sw.js 关掉缓存：
+#   这样以后重新部署，同学刷新就能拿到新版，不会被缓存卡住。
+
+/manifest.webmanifest
+  Content-Type: application/manifest+json
+
+/index.html
+  Cache-Control: no-cache
+
+/
+  Cache-Control: no-cache
+
+/sw.js
+  Cache-Control: no-cache
+
+# 专属页（/u/<slug>/）：给某个同学单独准备的"打开就有他课表"的地址。
+# 也关缓存 —— 万一周次/教室录错了，重新部署后他刷新就能拿到修正版。
+/u/*/index.html
+  Cache-Control: no-cache
+
+# 单文件版的「检查更新」要跨域读这个文件（本地 file:// 打开时 Origin 是 null），
+# 所以必须允许跨域；版本号是公开信息，没有隐私问题。
+/version.json
+  Content-Type: application/json
+  Access-Control-Allow-Origin: *
+  Cache-Control: no-store

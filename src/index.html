@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="utf-8">
+<title>TimeMate · 大学生时间管理</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#3f6fd8">
+<meta name="description" content="课表 + 待办 DDL + 长期规划，含周视图与月视图的离线时间管理工具">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="TimeMate">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%233f6fd8'/%3E%3Cpath d='M18 20h28v7H36v23h-8V27H18z' fill='white'/%3E%3C/svg%3E">
+<!-- @inline styles.css -->
+</head>
+<body>
+
+<div class="app">
+
+  <!-- 桌面端侧边栏 -->
+  <aside class="sidebar">
+    <div class="brand">
+      <span class="brand__logo">T</span>
+      <span class="brand__text"><b>TimeMate</b><em data-brand-sub>大学生时间管理</em></span>
+    </div>
+    <nav class="nav" data-nav-host="side"></nav>
+    <div class="sidebar__foot">
+      <p class="dim" id="side-foot-week"></p>
+      <p class="dim">快捷键：1-7 切换页面 · n 新建任务</p>
+    </div>
+  </aside>
+
+  <!-- 主区域 -->
+  <main class="main">
+    <header class="topbar">
+      <button type="button" class="topbar__menu" data-menu aria-label="菜单">☰</button>
+      <h1 class="topbar__title" data-view-title>今日概览</h1>
+      <div class="topbar__right">
+        <span class="topbar__week" data-top-week></span>
+        <button type="button" class="btn btn--ghost btn--sm" data-header-add>+ 快速添加</button>
+      </div>
+    </header>
+    <div class="view" data-view></div>
+  </main>
+
+  <!-- 手机端底部导航 -->
+  <nav class="tabbar" data-nav-host="tab"></nav>
+
+</div>
+
+<!-- @inline js/utils.js -->
+<!-- @inline js/store.js -->
+<!-- @inline js/ui.js -->
+<!-- @inline js/courses.js -->
+<!-- @inline js/importer.js -->
+<!-- @inline js/tasks.js -->
+<!-- @inline js/events.js -->
+<!-- @inline js/planner.js -->
+<!-- @inline js/grades.js -->
+<!-- @inline js/today.js -->
+<!-- @inline js/review.js -->
+<!-- @inline js/settings.js -->
+<!-- @inline js/calendar.js -->
+<!-- @inline js/onboard.js -->
+<!-- @inline js/poster.js -->
+<!-- @inline js/remind.js -->
+<!-- @inline js/app.js -->
+
+</body>
+</html>

@@ -1,0 +1,310 @@
+/* ==========================================================================
+ * TimeMate · today.js
+ * 今日视图：下一节课倒计时、今天的课表时间轴、今日/逾期待办、DDL 倒计时
+ * 依赖：utils.js / store.js / courses.js / tasks.js / planner.js
+ * ========================================================================== */
+var Today = (function () {
+  'use strict';
+
+  function nextClass() {
+    var now = new Date();
+    for (var i = 0; i < 10; i++) {
+      var date = U.addDays(U.today(), i);
+      var list = Store.coursesOn(date);
+      for (var j = 0; j < list.length; j++) {
+        var r = Store.courseTimeRange(list[j], date);
+        if (r.end > now) return { course: list[j], date: date, range: r, today: i === 0 };
+      }
+    }
+    return null;
+  }
+
+  function openTasks() {
+    var now = new Date();
+    return Store.get().tasks.filter(function (t) { return !t.done; });
+  }
+
+  /** 'HH:MM' → 那一天的 Date（活动用真实时间，不按节次） */
+  function atTime(date, hhmm) {
+    var hh = parseInt(String(hhmm).slice(0, 2), 10);
+    var mm = parseInt(String(hhmm).slice(3, 5), 10);
+    var d = new Date(date.getTime());
+    d.setHours(isFinite(hh) ? hh : 0, isFinite(mm) ? mm : 0, 0, 0);
+    return d;
+  }
+
+  function render(host) {
+    var now = new Date();
+    var today = U.today();
+    var s = Store.settings();
+    var weekNo = Store.currentWeek();
+    /* 活动并进同一条时间轴：按**真实时间**排 —— 19:30 的讲座就夹在两节课中间，
+       而不是被硬塞进"第几节"的格子里（用户反馈：活动时间跟课表节次对不上）。 */
+    var evItems = Events.on(today).map(function (e) {
+      var st = atTime(today, e.start), en = atTime(today, e.end);
+      return {
+        isEvent: true, event: e, start: st, end: en,
+        state: now >= en ? 'past' : (now >= st ? 'now' : 'future')
+      };
+    });
+    var timeline = Courses.dayTimeline(today).concat(evItems).sort(function (a, b) {
+      return a.start - b.start;
+    });
+    var classCount = timeline.filter(function (it) { return !it.isEvent; }).length;
+    var counts = Tasks.counts();
+
+    var h = '';
+
+    /* --- 备份提醒：数据只在本机浏览器里，久不备份就有丢的风险 --- */
+    var br = Store.backupReminder();
+    if (br) {
+      h += '<div class="backupnudge" data-backup-nudge>' +
+        '<span>⚠ 你的 ' + br.courses + ' 门课' +
+        (br.tasks ? '、' + br.tasks + ' 个任务' : '') +
+        (br.plans ? '、' + br.plans + ' 个计划' : '') +
+        '只存在这台设备的浏览器里，' +
+        (br.never ? '<b>还没备份过</b>' : '已经 <b>' + br.days + ' 天</b>没备份了') +
+        '。清浏览器数据、换设备都会丢；手机上的浏览器也可能被系统自动清理。</span>' +
+        '<span class="backupnudge__btns">' +
+        '<button type="button" class="btn btn--primary btn--sm" data-backup-now>导出备份</button>' +
+        '<button type="button" class="btn btn--ghost btn--sm" data-backup-later>稍后</button>' +
+        '</span></div>';
+    }
+
+    /* --- 可安装时提示一句（挂到网上、用手机打开时才会出现） ---
+       「不用」按钮写的标记必须在这里读一次，否则只挡得住当下这一屏：
+       每次切回今日页它又冒出来（实测过：标记写了，但全项目没有任何地方读它）。 */
+    var insHidden = false;
+    try { insHidden = localStorage.getItem('timemate.hideInstallHint') === '1'; } catch (e) { insHidden = false; }
+    var ins = (!insHidden && App.installState) ? App.installState() : null;
+    if (ins) {
+      h += '<div class="installnudge" data-install-nudge>' +
+        (ins === 'installable'
+          ? '<span>可以把 TimeMate <b>装到桌面</b>，以后像 App 一样直接打开（离线也能用）。</span>' +
+            '<span class="installnudge__btns"><button type="button" class="btn btn--primary btn--sm" data-install-now>安装</button>' +
+            '<button type="button" class="btn btn--ghost btn--sm" data-install-hide>不用</button></span>'
+          : '<span>iPhone 上可以点底部的「分享」→「<b>添加到主屏幕</b>」，就会像 App 一样打开。</span>' +
+            '<span class="installnudge__btns"><button type="button" class="btn btn--ghost btn--sm" data-install-hide>知道了</button></span>') +
+        '</div>';
+    }
+
+    /* --- 顶部：日期 + 下一节课 --- */
+    var nc = nextClass();
+    var ncHTML = '';
+    if (nc) {
+      var cd = U.countdown(nc.range.start, now);
+      var soon = nc.range.start - now <= 60 * 60 * 1000;
+      ncHTML = '<div class="nextclass' + (soon ? ' is-soon' : '') + '" data-open-course="' + nc.course.id + '" style="--c:' + nc.course.color + '">' +
+        '<div class="nextclass__label">' + (nc.today ? (now >= nc.range.start ? '正在上课' : '下一节课') : '下次课（' + U.DAY_NAMES[(nc.date.getDay() + 6) % 7] + '）') + '</div>' +
+        '<div class="nextclass__name">' + U.esc(nc.course.name) + '</div>' +
+        '<div class="nextclass__meta">' + U.fmtHM(nc.range.start) + ' - ' + U.fmtHM(nc.range.end) +
+        (nc.course.location ? ' · ' + U.esc(nc.course.location) : '') + '</div>' +
+        '<div class="nextclass__cd">' + (function () {
+          if (now < nc.range.start) return cd.text;            // 还没上课：还剩多久上课
+          /* 正在上课：说"已经上了多久 + 还有多久下课"。
+             不能再显示相对上课时间的倒计时 —— 那个数已经是负数，
+             会变成"已逾期 51 分钟"，看着像用户迟到了。 */
+          var done = U.humanDuration(now - nc.range.start);
+          var left = nc.range.end - now;
+          if (left > 0) return '进行中 · 已上 ' + done + ' · 还有 ' + U.humanDuration(left) + ' 下课';
+          return '刚下课（' + U.fmtHM(nc.range.end) + ' 结束）';
+        })() + '</div>' +
+        '</div>';
+    } else {
+      ncHTML = '<div class="nextclass nextclass--none"><div class="nextclass__name">近期没有排课</div>' +
+        '<div class="nextclass__meta">检查一下学期开始日期和课程周次是否正确</div></div>';
+    }
+
+    h += '<div class="today__hero">' +
+      '<div class="today__date"><b>' + today.getDate() + '</b>' +
+      '<span>' + (today.getMonth() + 1) + '月 · ' + U.DAY_NAMES[(today.getDay() + 6) % 7] + '</span></div>' +
+      '<div class="today__intro"><h2>' + greeting() + '，' + U.esc(s.studentName || '同学') + '</h2>' +
+      '<p class="dim">第 ' + weekNo + ' 周 / 共 ' + s.totalWeeks + ' 周 · 今天 ' + classCount + ' 节课' +
+      (evItems.length ? ' + ' + evItems.length + ' 个活动' : '') + ' · ' +
+      counts.open + ' 项待办待完成' + (counts.overdue ? '，其中 ' + counts.overdue + ' 项已逾期' : '') + '</p></div>' +
+      '</div>';
+
+    h += ncHTML;
+
+    if (counts.overdue) {
+      h += '<button type="button" class="alertbar" data-goto="tasks">⚠ 有 ' + counts.overdue +
+        ' 项任务已经逾期，点这里去处理</button>';
+    }
+
+    /* --- 今日课程 --- */
+    h += '<section class="panel"><div class="panel__head"><h3>今天的安排</h3>' +
+      '<span class="panel__actions">' +
+      '<button type="button" class="btn btn--ghost btn--sm" data-new-event>+ 活动</button>' +
+      '<button type="button" class="btn btn--ghost btn--sm" data-goto="schedule">查看整周课表</button>' +
+      '</span></div>';
+    if (!timeline.length) {
+      h += '<div class="empty-hint">今天没有课也没有活动，安排点自习吧。</div>';
+    } else {
+      h += '<div class="timeline">' + timeline.map(function (it) {
+        if (it.isEvent) {
+          /* 活动：虚线边的样式，时间写真实起止 */
+          return '<div class="timeline__item is-event is-' + it.state + '" data-event="' + it.event.id +
+            '" style="--c:' + it.event.color + '">' +
+            '<div class="timeline__time"><b>' + it.event.start + '</b><span>' + it.event.end + '</span></div>' +
+            '<div class="timeline__dot"></div>' +
+            '<div class="timeline__body"><div class="timeline__name">' + U.esc(it.event.title) + '</div>' +
+            '<div class="timeline__meta dim">活动' +
+            (it.event.location ? ' · ' + U.esc(it.event.location) : '') + '</div></div>' +
+            (it.state === 'now' ? '<span class="tag tag--live">进行中</span>' : '') +
+            '</div>';
+        }
+        return '<div class="timeline__item is-' + it.state + '" data-open-course="' + it.course.id + '" style="--c:' + it.course.color + '">' +
+          '<div class="timeline__time"><b>' + U.fmtHM(it.start) + '</b><span>' + U.fmtHM(it.end) + '</span></div>' +
+          '<div class="timeline__dot"></div>' +
+          '<div class="timeline__body"><div class="timeline__name">' + U.esc(it.course.name) + '</div>' +
+          '<div class="timeline__meta dim">' +
+          (it.course.location ? U.esc(it.course.location) : '地点待定') +
+          (it.course.teacher ? ' · ' + U.esc(it.course.teacher) : '') +
+          '</div></div>' +
+          (it.state === 'now' ? '<span class="tag tag--live">正在上课</span>' : '') +
+          '</div>';
+      }).join('') + '</div>';
+    }
+    h += '</section>';
+
+    /* --- 考试倒计时 --- */
+    /* 考试是哪一天，不是哪一刻，所以按日期算天数（零点到零点），
+       不要用 countdown()——它比的是时刻，考试当天会显示成已逾期。 */
+    var exams = Planner.upcomingExams(3);
+    var todayMs = U.today().getTime();
+    h += '<section class="panel"><div class="panel__head"><h3>考试倒计时</h3>' +
+      '<button type="button" class="btn btn--ghost btn--sm" data-new-exam>+ 添加考试</button></div>';
+    if (!exams.length) {
+      h += '<div class="empty-hint">还一场考试都没安排。期末前把各科考试时间记进来，' +
+        '这里会显示还剩几天。</div>';
+    } else {
+      h += '<ul class="examlist">' + exams.map(function (p) {
+        var dt = U.parseDateTime(p.start);
+        if (!dt) return '';
+        var days = Math.round((new Date(dt.getFullYear(), dt.getMonth(), dt.getDate()).getTime() - todayMs) / 86400000);
+        var level = days <= 1 ? 'danger' : (days <= 7 ? 'warn' : 'normal');
+        var big = days <= 0 ? '今天' : String(days);
+        var small = days <= 0 ? '' : '天后';
+        var cdText = days <= 0 ? '就是今天' : (days === 1 ? '明天' : '还有 ' + days + ' 天');
+        var c = Store.courseById(p.courseId);
+        var where = String(p.note || '').split('\n')[0].trim();
+        var dow = '一二三四五六日'[(dt.getDay() === 0 ? 6 : dt.getDay() - 1)];
+        return '<li class="exam exam--' + level + '" data-open-plan="' + p.id + '" style="--c:' + p.color + '">' +
+          '<div class="exam__days"><b>' + big + '</b>' + (small ? '<span>' + small + '</span>' : '') + '</div>' +
+          '<div class="exam__main"><b>' + U.esc(p.title) + '</b>' +
+          '<span>' + U.fmtMD(dt) + ' 周' + dow + (c ? ' · ' + U.esc(c.name) : '') +
+          (where ? ' · ' + U.esc(where) : '') + '</span></div>' +
+          '<div class="exam__cd">' + cdText + '</div>' +
+          '</li>';
+      }).join('') + '</ul>';
+    }
+    h += '</section>';
+
+    /* --- DDL 倒计时 --- */
+    var upcoming = Tasks.sorted(openTasks().filter(function (t) { return !!t.due; })).slice(0, 6);
+    h += '<section class="panel"><div class="panel__head"><h3>即将到期</h3>' +
+      '<button type="button" class="btn btn--ghost btn--sm" data-goto="tasks">全部任务</button></div>';
+    if (!upcoming.length) {
+      h += '<div class="empty-hint">没有带截止时间的任务。</div>';
+    } else {
+      h += '<ul class="ddllist">' + upcoming.map(function (t) {
+        var cd = U.countdown(t.due, now);
+        var c = Store.courseById(t.courseId);
+        return '<li class="ddl ddl--' + cd.level + '" data-open-task="' + t.id + '">' +
+          '<div class="ddl__bar" style="--c:' + (c ? c.color : '#8a94a6') + '"></div>' +
+          '<div class="ddl__main"><div class="ddl__title">' + U.esc(t.title) + '</div>' +
+          '<div class="ddl__meta dim">' + U.fmtDateTime(t.due) + (c ? ' · ' + U.esc(c.name) : '') + '</div></div>' +
+          '<div class="ddl__cd">' + cd.text.replace('还剩 ', '') + '</div></li>';
+      }).join('') + '</ul>';
+    }
+    h += '</section>';
+
+    /* --- 待办 ---
+       注意标题不能写"今天要做"：Tasks.render 用的是 filter:'open'，
+       列出的是**全部**未完成任务（按 已逾期/今天/明天/本周/更远 分组）——
+       标题写"今天"会让人以为只有今天的（实测过：下个月的作业也列在里面）。 */
+    h += '<section class="panel"><div class="panel__head"><h3>待办</h3>' +
+      '<button type="button" class="btn btn--ghost btn--sm" data-new-task>+ 添加</button></div>' +
+      '<div data-today-tasks></div></section>';
+
+    /* --- 本周概览 --- */
+    var ws = Planner.weekSummary(weekNo);
+    h += '<section class="panel"><div class="panel__head"><h3>本周概览</h3></div>' +
+      '<div class="statgrid">' +
+      stat(ws.classCount, '节课', '本周课程') +
+      stat(ws.hours, '小时', '课时总量') +
+      stat(ws.due, '项', '本周 DDL') +
+      stat(counts.done, '项', '已完成任务') +
+      '</div></section>';
+
+    /* --- 今天的总结：今日页只留一行入口，详细内容都在「总结」那一页
+       （以前把整张卡片塞在这里，用户反馈"太挤、也太少"）--- */
+    h += '<section class="panel"><div class="panel__head"><h3>今天的总结</h3>' +
+      '<button type="button" class="btn btn--ghost btn--sm" data-goto="review">' +
+      (Review.get() ? '去看 / 修改' : '去写') + '</button></div>' +
+      '<p class="dim">' + Review.nudgeHTML() + '</p></section>';
+
+    host.innerHTML = h;
+
+    /* 今日待办列表 */
+    Tasks.render(host.querySelector('[data-today-tasks]'), {
+      filter: 'open',
+      emptyText: '今天没有必须完成的任务，可以提前做后面的作业 🙂'
+    });
+
+    bind(host);
+  }
+
+  function stat(v, unit, label) {
+    return '<div class="stat"><b>' + v + '</b><span>' + unit + '</span><em>' + label + '</em></div>';
+  }
+
+  function greeting() {
+    var hh = new Date().getHours();
+    if (hh < 5) return '夜深了';
+    if (hh < 11) return '早上好';
+    if (hh < 14) return '中午好';
+    if (hh < 18) return '下午好';
+    return '晚上好';
+  }
+
+  function bind(host) {
+    // 用 onclick 赋值而不是 addEventListener：视图容器会被反复渲染，避免监听器叠加
+    host.onclick = function (e) {
+      var plan = e.target.closest('[data-open-plan]');
+      if (plan) { Planner.openPlanEditor(Store.planById(plan.dataset.openPlan)); return; }
+      if (e.target.closest('[data-new-exam]')) {
+        Planner.openPlanEditor(null, { type: 'exam', title: '', color: Store.PALETTE[3] });
+        return;
+      }
+      if (e.target.closest('[data-install-now]')) {
+        App.doInstall().catch(function (e2) { Toast.show(e2.message, 'warn'); });
+        return;
+      }
+      if (e.target.closest('[data-install-hide]')) {
+        try { localStorage.setItem('timemate.hideInstallHint', '1'); } catch (e3) { /* 忽略 */ }
+        App.render();
+        return;
+      }
+      if (e.target.closest('[data-backup-now]')) { Settings.exportBackup(); return; }
+      if (e.target.closest('[data-backup-later]')) {
+        Store.snoozeBackup(7);
+        Toast.show('好，7 天后再提醒你备份', 'info');
+        App.render();
+        return;
+      }
+      var g = e.target.closest('[data-goto]');
+      if (g) { App.go(g.dataset.goto); return; }
+      var c = e.target.closest('[data-open-course]');
+      if (c) { Courses.openEditor(Store.courseById(c.dataset.openCourse)); return; }
+      var t = e.target.closest('[data-open-task]');
+      if (t) { Tasks.openEditor(Store.taskById(t.dataset.openTask)); return; }
+      if (e.target.closest('[data-new-task]')) { Tasks.openEditor(null); return; }
+      if (e.target.closest('[data-new-event]')) { Events.openEditor(null, { date: U.fmtYMD(U.today()) }); return; }
+      var ev = e.target.closest('[data-event]');
+      if (ev) { Events.openEditor(Events.byId(ev.dataset.event)); }
+    };
+  }
+
+  return { render: render, nextClass: nextClass };
+})();

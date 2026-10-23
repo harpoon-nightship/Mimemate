@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>TimeMate 手机尺寸预览</title>
+<style>
+  html, body { margin: 0; background: #23303f; font: 13px/1.4 system-ui, sans-serif; color: #cfd8e3; }
+  .bar { padding: 8px 12px; }
+  .row { display: flex; gap: 14px; padding: 10px 12px 16px; align-items: flex-start; flex-wrap: wrap; }
+  .phone { background: #fff; border-radius: 18px; overflow: hidden; box-shadow: 0 8px 30px rgba(0,0,0,.4); }
+  iframe { border: 0; display: block; }
+  b { color: #fff; }
+</style>
+</head>
+<body>
+<div class="bar">手机尺寸预览（真实 iframe 宽度，避免无头浏览器把窄窗口按最小宽度布局）</div>
+<div class="row" id="row"></div>
+<script>
+  // 用法：frame.html?src=TimeMate.html&w=390x844&n=3
+  var q = new URLSearchParams(location.search);
+  var src = q.get('src') || 'TimeMate.html';
+  var w = parseInt((q.get('w') || '390').split('x')[0], 10);
+  var h = parseInt((q.get('w') || '390x844').split('x')[1] || '844', 10);
+  var n = parseInt(q.get('n') || '1', 10);
+  var hash = q.get('hash') || '';
+  var row = document.getElementById('row');
+  for (var i = 0; i < n; i++) {
+    var box = document.createElement('div');
+    box.className = 'phone';
+    box.style.width = w + 'px';
+    box.style.height = h + 'px';
+    var f = document.createElement('iframe');
+    f.width = w; f.height = h;
+    f.src = src + (hash ? '#' + hash : '');
+    box.appendChild(f);
+    row.appendChild(box);
+  }
+</script>
+</body>
+</html>
