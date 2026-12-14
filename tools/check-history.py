@@ -51,7 +51,7 @@ def load_words():
 
 
 def git(*args, binary=False):
-    r = subprocess.run([GIT, "-C", ROOT] + list(args), capture_output=True)
+    r = subprocess.run([GIT, "-C", ROOT, "-c", "core.quotepath=false"] + list(args), capture_output=True)
     if binary:
         return r.stdout
     return r.stdout.decode("utf-8", "ignore")
@@ -83,9 +83,8 @@ def main():
                 continue
             text = blob.decode("utf-8", "ignore")
             for label, pat in words.items():
-                m = pat.search(text)
-                if m:
-                    bad.append((p, rev[:8], label, m.group(0)[:12]))
+                if pat.search(text):
+                    bad.append((p, rev[:8], label))
                     break
 
     if not bad:
@@ -96,19 +95,13 @@ def main():
 
     print("  [!!] 发现 %d 处：历史里的文件命中了隐私词表" % len(bad))
     seen = set()
-    for p, rev, label, hit in bad:
+    for p, rev, label in bad:
         if p in seen:
             continue
         seen.add(p)
-        print("       %s  （首次出现在 %s，命中：%s → %s）" % (p, rev, label, hit))
+        print("       %s  （命中提交：%s，类别：%s）" % (p, rev, label))
     print("")
-    print("  处理办法：把这些文件从**全部历史**里抹掉，然后强制推送：")
-    print("    git filter-branch --force --index-filter \\")
-    print("      \"git rm --cached --ignore-unmatch <文件>\" --prune-empty -- --all")
-    print("    git for-each-ref --format=%%(refname) refs/original | ...（删备份引用）")
-    print("    git reflog expire --expire=now --all && git gc --prune=now")
-    print("    git push --force")
-    print("")
+    print("  核对命中版本和远程分支，再决定是否清理历史。")
     return 1
 
 

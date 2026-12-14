@@ -9,12 +9,16 @@ var App = (function () {
   var VIEWS = [
     { key: 'today', label: '今日', icon: '☀', title: '今日概览' },
     { key: 'schedule', label: '课表', icon: '▦', title: '我的课表' },
-    { key: 'tasks', label: '任务', icon: '✓', title: '待办任务' },
+    { key: 'tasks', label: '待办', icon: '✓', title: '待办任务' },
     { key: 'planner', label: '规划', icon: '◨', title: '长期规划' },
     { key: 'grades', label: '成绩', icon: '★', title: '成绩与绩点' },
     { key: 'review', label: '总结', icon: '✎', title: '每日总结与反思' },
-    { key: 'settings', label: '设置', icon: '⚙', title: '设置与数据' }
+    { key: 'settings', label: '设置', icon: '⚙', title: '设置与数据' },
+    { key: 'ledger', label: '记账', icon: '¥', title: '记账与收支' }
   ];
+  // 导航里设置排最后，数字快捷键沿用 VIEWS 的顺序。
+  var navItems = VIEWS.filter(function (v) { return v.key !== 'settings'; })
+    .concat(VIEWS.find(function (v) { return v.key === 'settings'; }));
 
   var current = 'today';
   var viewEl = null;
@@ -137,13 +141,9 @@ var App = (function () {
       .then(function (r) { return r.ok ? r.json() : null; })
       .then(function (j) {
         if (!j || !j.version) return;
-        var mine = '__VERSION__';
-        /* 只有**线上更新**时才提示。以前这里判断的是"不相等"，于是本地比线上新
-           的时候也会弹「有新版本」—— 实测本地 +138、线上还停在 +123，
-           一打开就提示“有新版本 2026.10.14+123”，方向反了。 */
-        if (U.compareVersion(j.version, mine) <= 0) return;   // 已是最新 / 线上还是旧版
-        /* 有新版：给一行提示 + 两个去处（下载文件 / 直接用网址） */
-        Toast.show('有新版本 ' + j.version + '（你的是 ' + mine + '）。' +
+        if (U.compareRelease(j, U.localRelease) <= 0) return;
+        var label = j.version === U.localRelease.version ? '同版本有更新构建 ' : '有新版本 ';
+        Toast.show(label + j.version + '。' +
           '到 gitee.com/Nightship/timemate 下载新的 TimeMate.html，' +
           '或者直接用网址 timemate-nightship.top', 'ok', 9000);
       })
@@ -152,16 +152,22 @@ var App = (function () {
 
   function render() {
     if (!viewEl) return;
+    var meta = VIEWS.find(function (v) { return v.key === current; });
     document.querySelectorAll('.tabbar__btn, .nav__item').forEach(function (b) {
-      b.classList.toggle('is-on', b.dataset.key === current);
+      var active = b.dataset.key === current;
+      b.classList.toggle('is-on', active);
+      if (active) b.setAttribute('aria-current', 'page');
+      else b.removeAttribute('aria-current');
     });
-    var meta = VIEWS.filter(function (v) { return v.key === current; })[0];
     var titleEl = document.querySelector('[data-view-title]');
     if (titleEl) titleEl.textContent = meta ? meta.title : '';
     document.title = 'TimeMate · ' + (meta ? meta.label : '');
+    var addButton = document.querySelector('[data-header-add]');
+    if (addButton) addButton.textContent = current === 'ledger' ? '+ 记一笔'
+      : current === 'tasks' ? '+ 新建待办' : '+ 快速添加';
     updateChrome();
 
-    viewEl.innerHTML = '';
+    if (current !== 'tasks') viewEl.innerHTML = '';
     viewEl.className = 'view view--' + current;
 
     /* 任何页面渲染失败都不该只是"一片空白"——给出可操作的说明 */
@@ -171,6 +177,7 @@ var App = (function () {
       else if (current === 'tasks') renderTasks();
       else if (current === 'planner') Planner.render(viewEl);
       else if (current === 'grades') Grades.renderPage(viewEl);
+      else if (current === 'ledger') Ledger.renderPage(viewEl);
       else if (current === 'review') Review.renderPage(viewEl);
       else if (current === 'settings') Settings.render(viewEl);
     } catch (err) {
@@ -178,7 +185,8 @@ var App = (function () {
       try { renderFailure(meta ? meta.label : current, err); }
       catch (e2) {
         viewEl.innerHTML = '<div class="panel"><h3>页面出错了</h3><p>' +
-          U.esc(err && err.message) + '</p><button class="btn btn--primary" onclick="location.reload()">刷新</button></div>';
+          U.esc(err && err.message) + '</p><button class="btn btn--primary" data-render-retry>刷新</button></div>';
+        viewEl.querySelector('[data-render-retry]').addEventListener('click', function () { location.reload(); });
       }
     }
 
@@ -203,9 +211,8 @@ var App = (function () {
 
     var emptyCta = Store.get().courses.length === 0
       ? '<div class="panel imp-cta">' +
-        '<div class="imp-cta__text"><b>还没有课程？不用一门门手敲</b>' +
-        '<p class="dim">打开教务系统的课表页面，把整张表格复制后粘进来，' +
-        '星期、节次、单双周、上课地点会自动识别；也可以一行一门课手写，或者上传导出的 CSV。</p></div>' +
+        '<div class="imp-cta__text"><b>还没有课程</b>' +
+        '<p class="dim">可以粘贴课表文本、导入 CSV，或手动添加。</p></div>' +
         '<div class="imp-cta__btns">' +
         '<button type="button" class="btn btn--primary" data-import-cta>从课表文本导入</button>' +
         '<button type="button" class="btn btn--ghost" data-add-cta>手动添加一门</button>' +
@@ -213,26 +220,27 @@ var App = (function () {
       : '';
 
     viewEl.innerHTML =
-      '<div class="viewhead">' +
-      '<div class="viewhead__nav">' +
-      '<button type="button" class="iconbtn" data-wk="-1" aria-label="上一周">‹</button>' +
-      '<div class="wkbadge"><b>第 ' + week + ' 周</b><span class="dim">' + U.fmtMD(mon) + ' - ' + U.fmtMD(sun) + '</span>' +
-      ('ontouchstart' in window ? '<span class="wkbadge__hint">‹ 左右滑动切周 ›</span>' : '') +
-      '</div>' +
-      '<button type="button" class="iconbtn" data-wk="1" aria-label="下一周">›</button>' +
-      (week !== cur ? '<button type="button" class="btn btn--ghost btn--sm" data-wk="0">回到本周</button>' : '') +
-      '</div>' +
-      '<div class="viewhead__nav">' +
-      '<select class="input input--inline" data-wkjump>' + options + '</select>' +
-      '<button type="button" class="btn btn--ghost btn--sm" data-conflict>检查冲突</button>' +
-      '<button type="button" class="btn btn--ghost btn--sm" data-poster>导出图片</button>' +
-      '<button type="button" class="btn btn--ghost btn--sm" data-import>导入课表</button>' +
-      '<button type="button" class="btn btn--ghost btn--sm" data-add-event>+ 添加活动</button>' +
-      '<button type="button" class="btn btn--primary btn--sm" data-add-course>+ 添加课程</button>' +
+      '<div class="schedule-toolbar">' +
+      '<div class="schedule-toolbar__week">' +
+      '<div class="wkbadge"><b>第 ' + week + ' 周</b><span class="dim">' + U.fmtMD(mon) + ' – ' + U.fmtMD(sun) + '</span></div>' +
+      '<div class="schedule-toolbar__arrows">' +
+      '<button type="button" class="iconbtn" data-wk="-1" aria-label="上一周"' + (week === 1 ? ' disabled' : '') + '>‹</button>' +
+      '<button type="button" class="iconbtn" data-wk="1" aria-label="下一周"' + (week === s.totalWeeks ? ' disabled' : '') + '>›</button>' +
+      '</div>' + (week !== U.clamp(cur, 1, s.totalWeeks)
+        ? '<button type="button" class="btn btn--ghost btn--sm" data-wk="0">回本周</button>' : '') +
+      '</div><div class="schedule-toolbar__actions">' +
+      '<details class="schedule-tools"><summary>更多</summary><div class="schedule-tools__content">' +
+      '<label>跳转周次<select class="input" data-wkjump>' + options + '</select></label>' +
+      '<button type="button" data-add-event>添加活动</button>' +
+      '<button type="button" data-import>导入课表</button>' +
+      '<button type="button" data-school-import>广财教务导入</button>' +
+      '<button type="button" data-conflict>检查冲突</button>' +
+      '<button type="button" data-poster>导出图片</button></div></details>' +
+      '<button type="button" class="btn btn--primary" data-add-course>+ 课程</button>' +
       '</div></div>' +
       emptyCta +
       '<div data-grid></div>' +
-      '<div class="notice notice--tip">点空白格可以直接在该时间添加课程；点课程块可以编辑。带「单/双周」标记的课程会自动只在对应周次出现。</div>';
+      '<p class="schedule-grid-hint dim">点课程块编辑，点空白格添加课程。</p>';
 
     Courses.renderGrid(viewEl.querySelector('[data-grid]'), week);
 
@@ -273,6 +281,17 @@ var App = (function () {
       });
     }
     var jump = viewEl.querySelector('[data-wkjump]');
+    var toolsMenu = viewEl.querySelector('.schedule-tools');
+    toolsMenu.addEventListener('click', function (event) {
+      if (event.target.closest('button')) toolsMenu.open = false;
+    });
+    toolsMenu.addEventListener('keydown', function (event) {
+      if (event.key === 'Escape' && toolsMenu.open) {
+        event.stopPropagation();
+        toolsMenu.open = false;
+        toolsMenu.querySelector('summary').focus();
+      }
+    });
     jump.addEventListener('change', function () {
       scheduleState.week = U.clamp(parseInt(jump.value, 10), 1, s.totalWeeks);
       render();
@@ -287,6 +306,7 @@ var App = (function () {
     var pbtn = viewEl.querySelector('[data-poster]');
     if (pbtn) pbtn.addEventListener('click', function () { Poster.openDialog(); });
     viewEl.querySelector('[data-import]').addEventListener('click', function () { Importer.openWizard(); });
+    viewEl.querySelector('[data-school-import]').addEventListener('click', function () { SchoolImport.open(); });
     var cta2 = viewEl.querySelector('[data-import-cta]');
     if (cta2) cta2.addEventListener('click', function () { Importer.openWizard(); });
     var cta3 = viewEl.querySelector('[data-add-cta]');
@@ -322,51 +342,100 @@ var App = (function () {
 
   /* ---------- 任务页 ---------- */
 
-  var taskState = { filter: 'open', courseId: '' };
+  var taskState = { filter: 'open', courseId: '', workspaceVersion: null };
 
   function renderTasks() {
-    var counts = Tasks.counts();
+    var sameWorkspace = taskState.workspaceVersion === Store.workspaceVersion;
+    if (!sameWorkspace) {
+      taskState.workspaceVersion = Store.workspaceVersion;
+      taskState.filter = 'open';
+      taskState.courseId = '';
+    }
     var courses = Store.get().courses;
+    if (taskState.courseId && !Store.courseById(taskState.courseId)) taskState.courseId = '';
+    var counts = Tasks.counts(taskState.courseId);
+    var quick = sameWorkspace && viewEl.querySelector('[data-task-quick] .quickadd');
+    var focusedInput = quick && document.activeElement === quick.querySelector('input');
+    var more = sameWorkspace && viewEl.querySelector('[data-task-more]');
     var filters = [
-      { k: 'open', label: '未完成', n: counts.open },
-      { k: 'today', label: '今天', n: counts.today },
-      { k: 'overdue', label: '逾期', n: counts.overdue },
-      { k: 'done', label: '已完成', n: counts.done },
-      { k: 'all', label: '全部', n: Store.get().tasks.length }
+      { key: 'open', label: '未完成', count: counts.open },
+      { key: 'today', label: '今日待交', count: counts.today },
+      { key: 'overdue', label: '逾期', count: counts.overdue },
+      { key: 'done', label: '已完成', count: counts.done },
+      { key: 'all', label: '全部', count: counts.open + counts.done }
     ];
+    var selected = filters.find(function (f) { return f.key === taskState.filter; });
+    var extraFilter = ['done', 'all'].includes(selected.key);
+    var course = Store.courseById(taskState.courseId);
+
+    function filterButton(f) {
+      var active = selected === f;
+      return '<button type="button" class="segmented__btn' + (active ? ' is-on' : '') +
+        '" data-filter="' + f.key + '" aria-pressed="' + active + '">' + f.label +
+        (f.count ? '<em>' + f.count + '</em>' : '') + '</button>';
+    }
 
     viewEl.innerHTML =
+      '<div data-task-quick></div>' +
       '<div class="taskbar">' +
-      '<div class="segmented segmented--wrap">' + filters.map(function (f) {
-        return '<button type="button" class="segmented__btn' + (taskState.filter === f.k ? ' is-on' : '') +
-          '" data-filter="' + f.k + '">' + f.label + (f.n ? '<em>' + f.n + '</em>' : '') + '</button>';
-      }).join('') + '</div>' +
-      (courses.length ? '<select class="input input--inline" data-coursefilter>' +
+      '<div class="segmented" role="group" aria-label="常用待办筛选">' +
+      filters.slice(0, 3).map(filterButton).join('') + '</div>' +
+      '<details class="taskbar__more" data-task-more' + (more && more.open ? ' open' : '') + '>' +
+      '<summary class="btn btn--ghost btn--sm">筛选' + (extraFilter ? ' · ' + selected.label : '') + '</summary>' +
+      '<div class="taskbar__options"><div class="segmented" role="group" aria-label="其他待办状态">' +
+      filters.slice(3).map(filterButton).join('') + '</div>' +
+      (courses.length ? '<select class="input input--inline" aria-label="按课程筛选" data-coursefilter>' +
         '<option value="">全部课程</option>' + courses.map(function (c) {
-          return '<option value="' + c.id + '"' + (taskState.courseId === c.id ? ' selected' : '') + '>' + U.esc(c.name) + '</option>';
+          return '<option value="' + U.esc(c.id) + '"' + (taskState.courseId === c.id ? ' selected' : '') + '>' + U.esc(c.name) + '</option>';
         }).join('') + '</select>' : '') +
-      '<button type="button" class="btn btn--primary btn--sm" data-add-task>+ 新建任务</button>' +
-      '</div>' +
-      '<div data-quick></div>' +
+      '</div></details></div>' +
+      (course ? '<button type="button" class="taskbar__course btn btn--ghost btn--sm" data-clear-course>' +
+        U.esc(course.name) + '<span aria-hidden="true">×</span><span class="sr-only">清除课程筛选</span></button>' : '') +
       '<div data-tasks></div>';
 
-    viewEl.querySelector('[data-quick]').appendChild(Tasks.quickBar(function () { /* store 订阅会触发重绘 */ }));
+    viewEl.querySelector('[data-task-quick]').appendChild(quick || Tasks.quickBar(function () {
+      if (current !== 'tasks' || taskState.workspaceVersion !== Store.workspaceVersion) return;
+      if (taskState.courseId || !['open', 'all'].includes(taskState.filter)) {
+        taskState.courseId = '';
+        taskState.filter = 'open';
+        renderTasks();
+      }
+      viewEl.querySelector('[data-task-quick] input').focus({ preventScroll: true });
+    }));
+    if (focusedInput) quick.querySelector('input').focus({ preventScroll: true });
 
-    var opts = {
-      filter: taskState.filter === 'all' ? 'all' : taskState.filter,
-      courseId: taskState.courseId || null,
-      hideDone: taskState.filter === 'open' || taskState.filter === 'today' || taskState.filter === 'overdue',
-      emptyText: taskState.filter === 'done' ? '还没有完成任何任务' : '这里空空的，享受一下 😌'
+    var empty = {
+      open: '没有未完成的待办',
+      today: '今天没有待交的任务',
+      overdue: '没有逾期的待办',
+      done: '还没有完成的待办',
+      all: '还没有待办'
     };
-    if (taskState.filter === 'all') opts.hideDone = false;
-    Tasks.render(viewEl.querySelector('[data-tasks]'), opts);
+    Tasks.render(viewEl.querySelector('[data-tasks]'), {
+      filter: selected.key,
+      courseId: taskState.courseId,
+      emptyText: empty[selected.key]
+    });
 
     viewEl.querySelectorAll('[data-filter]').forEach(function (b) {
-      b.addEventListener('click', function () { taskState.filter = b.dataset.filter; render(); });
+      b.addEventListener('click', function () {
+        taskState.filter = b.dataset.filter;
+        renderTasks();
+        viewEl.querySelector('[data-filter="' + taskState.filter + '"]').focus({ preventScroll: true });
+      });
     });
     var cf = viewEl.querySelector('[data-coursefilter]');
-    if (cf) cf.addEventListener('change', function () { taskState.courseId = cf.value; render(); });
-    viewEl.querySelector('[data-add-task]').addEventListener('click', function () { Tasks.openEditor(null); });
+    if (cf) cf.addEventListener('change', function () {
+      taskState.courseId = cf.value;
+      renderTasks();
+      viewEl.querySelector('[data-coursefilter]').focus({ preventScroll: true });
+    });
+    var clearCourse = viewEl.querySelector('[data-clear-course]');
+    if (clearCourse) clearCourse.addEventListener('click', function () {
+      taskState.courseId = '';
+      renderTasks();
+      viewEl.querySelector('[data-task-more] summary').focus({ preventScroll: true });
+    });
   }
 
   /* ---------- 顶栏 / 侧栏信息 ---------- */
@@ -385,6 +454,8 @@ var App = (function () {
   }
 
   function openQuickAdd() {
+    if (current === 'ledger') { Ledger.openEditor(null, 'expense'); return; }
+    if (current === 'tasks') { Tasks.openEditor(null); return; }
     var m = Modal.open({
       title: '快速添加任务',
       html: '<div data-quick-modal></div>',
@@ -393,38 +464,6 @@ var App = (function () {
     m.body.querySelector('[data-quick-modal]').appendChild(Tasks.quickBar(function () {
       m.close(null);
     }));
-  }
-
-  function openMenu() {
-    var groups = [
-      { title: '页面', items: VIEWS.map(function (v) {
-        return { label: v.icon + '  ' + v.label, act: function () { go(v.key); } };
-      }) },
-      { title: '快捷操作', items: [
-        { label: '✎  新建任务', act: function () { Tasks.openEditor(null); } },
-        { label: '▦  添加课程', act: function () { Courses.openEditor(null); } },
-        { label: '🎯  新建长期计划', act: function () { Planner.openPlanEditor(null); } },
-        { label: '★  成绩与绩点', act: function () { go('grades'); } },
-        { label: '⚙  设置与数据备份', act: function () { go('settings'); } }
-      ] }
-    ];
-    var html = groups.map(function (g) {
-      return '<h4 class="daysheet__h">' + g.title + '</h4><div class="menulist">' +
-        g.items.map(function (it, i) { return '<button type="button" class="menulist__item" data-mi="' + g.title + '|' + i + '">' + it.label + '</button>'; }).join('') +
-        '</div>';
-    }).join('');
-
-    var m = Modal.open({ title: '菜单', html: html, buttons: [{ label: '关闭', className: 'btn--ghost' }] });
-    m.body.addEventListener('click', function (e) {
-      var b = e.target.closest('[data-mi]');
-      if (!b) return;
-      var parts = b.dataset.mi.split('|');
-      var g = groups.filter(function (x) { return x.title === parts[0]; })[0];
-      var item = g && g.items[+parts[1]];
-      var act = item && item.act;
-      m.close(null);
-      if (act) setTimeout(act, 120);
-    });
   }
 
   /* ---------- 角标 ---------- */
@@ -595,6 +634,8 @@ var App = (function () {
    * 然后看到一堆不是自己的课，以为课表被换了。向导把顺序理顺了。
    */
   function welcome() {
+    // A new device can open the account settings directly without setting up a guest timetable.
+    if (current === 'settings' && typeof CloudSync !== 'undefined' && CloudSync.enabled()) return;
     if (typeof Onboard !== 'undefined' && Onboard.start) { Onboard.start(); return; }
     /* 兜底：万一 onboard.js 没加载进来，至少别白屏 */
     Modal.open({
@@ -615,19 +656,24 @@ var App = (function () {
   function offerSeed() {
     var p = Store.seedPending();
     if (!p) return;
+    var workspace = Store.workspaceStamp();
     Modal.confirm({
       title: '这个文件自带一份课表',
       message: '本机已经有你的数据（' + p.localCourses + ' 门课 / ' + p.localTasks +
         ' 个任务），所以文件里内置的 ' + p.seedCourses + ' 门课没有被载入。',
       detail: '要用内置课表替换本机数据吗？替换前会自动留一份快照，' +
-        '可以在「设置 → 数据与同步」里撤销。选「保留我的数据」就不再提示。',
+        '可以在「设置 → 本机备份与导出」里撤销。选「保留我的数据」就不再提示。',
       okText: '用内置课表',
       cancelText: '保留我的数据'
     }).then(function (yes) {
+      if (workspace.version !== Store.workspaceVersion) return;
       if (yes) {
-        var ok = Store.applySeed();
-        Toast.show(ok ? '已换成内置课表（' + p.seedCourses + ' 门课）' : '没有可用的内置课表',
-          ok ? 'ok' : 'warn', 4000);
+        try {
+          Store.assertWorkspaceUnchanged(workspace);
+          var ok = Store.applySeed();
+          Toast.show(ok ? '已换成内置课表（' + p.seedCourses + ' 门课）' : '没有可用的内置课表',
+            ok ? 'ok' : 'warn', 4000);
+        } catch (error) { Toast.show(error.message, 'error', 5000); }
       } else {
         Store.dismissSeed();
         Toast.show('已保留你的数据，这个提示不再出现', 'info', 3500);
@@ -647,7 +693,7 @@ var App = (function () {
         return;
       }
       if (typing || Modal.depth) return;
-      var idx = '1234567'.indexOf(e.key);
+      var idx = '123456789'.slice(0, VIEWS.length).indexOf(e.key);
       if (idx >= 0) { go(VIEWS[idx].key); return; }
       if (e.key === 'n' || e.key === 'N') { Tasks.openEditor(null); return; }
       if (e.key === 'c' || e.key === 'C') { Courses.openEditor(null); return; }
@@ -659,6 +705,7 @@ var App = (function () {
   /* ---------- 启动 ---------- */
 
   function init() {
+    var receivingSchool = new URLSearchParams(location.hash.slice(1)).has('tm-import');
     Store.load();
 
     var brand = document.querySelector('[data-brand-sub]');
@@ -670,9 +717,9 @@ var App = (function () {
 
     // 底部导航（手机）+ 侧边导航（桌面）共用同一份定义
     document.querySelectorAll('[data-nav-host]').forEach(function (host) {
-      host.innerHTML = VIEWS.map(function (v) {
+      host.innerHTML = navItems.map(function (v) {
         return '<button type="button" class="' + (host.dataset.navHost === 'tab' ? 'tabbar__btn' : 'nav__item') +
-          '" data-key="' + v.key + '"><span class="nav__icon">' + v.icon + '</span>' +
+          '" data-key="' + v.key + '"><span class="nav__icon" aria-hidden="true">' + v.icon + '</span>' +
           '<span class="nav__label">' + v.label + '</span></button>';
       }).join('');
       host.addEventListener('click', function (e) {
@@ -696,13 +743,20 @@ var App = (function () {
 
     Store.subscribe(function (st, reason) {
       if (reason === 'notify') { bumpBadge(); return; }
+      // Saving the sync revision changes no page data. Keep inputs and focus in place.
+      if (reason === 'cloud:revision') return;
       var sub = document.querySelector('[data-brand-sub]');
       if (sub) sub.textContent = st.settings.studentName || '大学生时间管理';
       render();
     });
 
+    window.addEventListener('hashchange', function () {
+      var route = location.hash.slice(1);
+      if (route !== current && VIEWS.some(function (v) { return v.key === route; })) go(route, { silent: true });
+    });
+
     window.addEventListener('storage', function (e) {
-      if (e.key === Store.KEY) {
+      if (e.key === null || e.key === Store.KEY) {
         Store.load();
         render();
         Toast.show('已从其他标签页同步最新数据', 'info');
@@ -714,14 +768,15 @@ var App = (function () {
     });
 
     bindKeys();
-    var menuBtn = document.querySelector('[data-menu]');
-    if (menuBtn) menuBtn.addEventListener('click', openMenu);
     var addBtn = document.querySelector('[data-header-add]');
     if (addBtn) addBtn.addEventListener('click', openQuickAdd);
     Remind.start();
     autoUpdateCheck();
 
-    if (Store.get().courses.length === 0 && Store.get().tasks.length === 0 && Store.get().plans.length === 0) {
+    var cloudEntryActive = typeof CloudSync !== 'undefined' && CloudSync.init();
+    if (receivingSchool || cloudEntryActive || (typeof CloudConfig !== 'undefined' && CloudConfig.demo)) {
+      // Incoming imports and resumed accounts have their own initialization flow.
+    } else if (Store.get().courses.length === 0 && Store.get().tasks.length === 0 && Store.get().plans.length === 0) {
       setTimeout(welcome, 300);
     } else {
       /* 本机有数据 + 文件自带课表 → 问一次要不要换（见 offerSeed 注释） */
@@ -729,6 +784,7 @@ var App = (function () {
     }
     addressHint();
     registerSW();
+    SchoolImport.init();
   }
 
   return {

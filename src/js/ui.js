@@ -227,6 +227,7 @@ var Modal = (function () {
 
   function open(opts) {
     opts = opts || {};
+    var workspace = Store.workspaceVersion;
     var root = document.createElement('div');
     root.className = 'modal-root';
 
@@ -268,12 +269,15 @@ var Modal = (function () {
       body.innerHTML = opts.html;
     }
 
-    function close(result) {
+    function close(result, immediately) {
       var i = stack.indexOf(api);
-      if (i >= 0) stack.splice(i, 1);
+      if (i < 0) return;
+      stack.splice(i, 1);
       document.removeEventListener('keydown', onKey);
       root.classList.remove('is-in');
-      setTimeout(function () { if (root.parentNode) root.parentNode.removeChild(root); }, 200);
+      function remove() { if (root.parentNode) root.parentNode.removeChild(root); }
+      if (immediately) remove();
+      else setTimeout(remove, 200);
       if (!stack.length) document.body.classList.remove('modal-open');
       if (opts.onClose) opts.onClose(result);
     }
@@ -284,6 +288,7 @@ var Modal = (function () {
     }
 
     function onKey(e) {
+      if (!active()) return;
       if (e.key === 'Escape' && stack[stack.length - 1] === api) close(null);
       if ((e.ctrlKey || e.metaKey) && e.key === 'Enter' && opts.primaryButton !== false) {
         var p = root.querySelector('.btn--primary');
@@ -291,11 +296,14 @@ var Modal = (function () {
       }
     }
 
+    function active() { return workspace === Store.workspaceVersion && stack.indexOf(api) >= 0; }
+
     var api = {
       root: root,
       body: body,
       values: values,
       close: close,
+      active: active,
       setTitle: function (t) { root.querySelector('.modal__title').textContent = t; },
       refresh: function () {
         var form = root.querySelector('.formgrid');
@@ -307,6 +315,7 @@ var Modal = (function () {
     };
 
     root.addEventListener('click', function (e) {
+      if (!active()) return;
       if (e.target.closest('[data-close]')) { close(null); return; }
       var b = e.target.closest('[data-btn]');
       if (b) {
@@ -328,6 +337,7 @@ var Modal = (function () {
     root.classList.add('is-in');
 
     setTimeout(function () {
+      if (!active()) return;
       var first = root.querySelector('input:not([type=hidden]), select, textarea');
       if (first && !('ontouchstart' in window)) first.focus();
     }, 60);
@@ -383,7 +393,7 @@ var Modal = (function () {
         onClose: function () { if (!done) resolve(null); }
       });
       m.root.addEventListener('keydown', function (e) {
-        if (e.key === 'Enter' && e.target.tagName === 'INPUT') {
+        if (m.active() && e.key === 'Enter' && e.target.tagName === 'INPUT') {
           done = true; resolve(e.target.value); m.close();
         }
       });
@@ -394,5 +404,11 @@ var Modal = (function () {
     if (stack.length) stack[stack.length - 1].close(null);
   }
 
-  return { open: open, confirm: confirm, prompt: prompt, closeTop: closeTop, get depth() { return stack.length; } };
+  function closeAll() {
+    stack.slice().reverse().forEach(function (modal) { modal.close(null, true); });
+    // Remove recently closed dialogs too, including ones still fading out.
+    document.querySelectorAll('.modal-root').forEach(function (root) { root.remove(); });
+  }
+
+  return { open: open, confirm: confirm, prompt: prompt, closeTop: closeTop, closeAll: closeAll, get depth() { return stack.length; } };
 })();

@@ -7,6 +7,7 @@ var Courses = (function () {
   'use strict';
 
   var PERIOD_H = 58;
+  var selectedPlanningDay = '';
 
   function courseWeekLabel(c) {
     var total = Store.settings().totalWeeks;
@@ -214,6 +215,109 @@ var Courses = (function () {
       '</div>';
   }
 
+  function freeSlots(date) {
+    var periods = Store.periods();
+    if (!periods.length || date < U.today()) return [];
+    var from = U.timeToMin(periods[0].start);
+    var end = U.timeToMin(periods[periods.length - 1].end);
+    if (U.dateKey(date) === U.dateKey(U.today())) {
+      var now = new Date();
+      from = Math.max(from, now.getHours() * 60 + now.getMinutes() + 1);
+    }
+    var occupied = dayTimeline(date).map(function (item) {
+      return [U.timeToMin(U.fmtHM(item.start)), U.timeToMin(U.fmtHM(item.end))];
+    }).concat(Events.on(date).map(function (event) {
+      var start = U.timeToMin(event.start);
+      var finish = U.timeToMin(event.end);
+      return [start, finish > start ? finish : start + 60];
+    })).sort(function (a, b) { return a[0] - b[0]; });
+    var slots = [];
+    occupied.forEach(function (interval) {
+      if (interval[1] <= from || interval[0] >= end) return;
+      if (interval[0] - from >= 30) slots.push([from, interval[0]]);
+      from = Math.max(from, interval[1]);
+    });
+    if (end - from >= 30) slots.push([from, end]);
+    return slots;
+  }
+
+  function renderWeekPlan(panel, monday, tasks, revealDay) {
+    var today = U.dateKey(U.today());
+    var dates = Array.from({ length: 7 }, function (_, index) { return U.addDays(monday, index); });
+    var keys = dates.map(U.dateKey);
+    var selected = keys.indexOf(selectedPlanningDay);
+    if (selected < 0) selected = Math.max(0, keys.indexOf(today));
+    var byDate = {};
+    tasks.forEach(function (task) {
+      var key = U.dateKey(U.parseDateTime(task.due));
+      (byDate[key] = byDate[key] || []).push(task);
+    });
+    panel.innerHTML = '<div class="week-plan__heading"><h2 class="week-plan__title">一周安排</h2>' +
+      '<button type="button" class="btn btn--ghost btn--sm" data-add-task-here>+ 待办</button></div>' +
+      '<div class="week-plan__days" role="group" aria-label="选择日期">' +
+      dates.map(function (date, index) {
+        var count = (byDate[keys[index]] || []).length;
+        return '<button type="button" data-plan-date="' + index + '"' +
+          (keys[index] === today ? ' aria-current="date"' : '') + ' aria-label="' +
+          U.DAY_NAMES[index] + ' ' + U.fmtMD(date) + (count ? '，' + count + ' 项待交' : '') + '">' +
+          '<span>' + (keys[index] === today ? '今天' : U.DAY_NAMES[index]) + '</span><b>' + date.getDate() + '</b>' +
+          (count ? '<i aria-hidden="true"></i>' : '') + '</button>';
+      }).join('') + '</div><div data-plan-details></div>';
+    var days = panel.querySelector('.week-plan__days');
+    var buttons = Array.from(days.querySelectorAll('[data-plan-date]'));
+    var details = panel.querySelector('[data-plan-details]');
+
+    function showDay(index) {
+      selected = index;
+      var date = dates[selected];
+      selectedPlanningDay = keys[selected];
+      buttons.forEach(function (button, i) { button.setAttribute('aria-pressed', String(i === selected)); });
+      var due = byDate[selectedPlanningDay] || [];
+      details.innerHTML = '<section class="week-plan__block week-plan__block--due"><h3>当天截止</h3>' +
+        (due.length ? '<ul class="week-plan__tasks">' + due.map(function (task) {
+          return '<li><button type="button" data-plan-task="' + U.esc(task.id) + '">' +
+            '<time>' + U.fmtHM(U.parseDateTime(task.due)) + '</time><span>' + U.esc(task.title) +
+            '</span></button></li>';
+        }).join('') + '</ul>' : '<p class="dim">没有待交任务</p>') + '</section>';
+      if (selectedPlanningDay < today) return;
+      var slots = freeSlots(date);
+      details.insertAdjacentHTML('beforeend', '<section class="week-plan__block week-plan__block--free"><h3>可安排时间</h3>' +
+        (slots.length ? '<div class="week-plan__slots">' + slots.map(function (slot) {
+          var start = U.minToTime(slot[0]), end = U.minToTime(slot[1]);
+          return '<button type="button" class="btn btn--ghost btn--sm" data-plan-slot="' + start +
+            '" data-end="' + end + '" aria-label="安排活动 ' + start + ' 到 ' + end + '">' +
+            start + '–' + end + ' <span aria-hidden="true">+</span></button>';
+        }).join('') + '</div>' : '<p class="dim">没有 30 分钟以上的空档</p>') + '</section>');
+    }
+
+    days.addEventListener('click', function (event) {
+      var button = event.target.closest('[data-plan-date]');
+      if (button) {
+        showDay(Number(button.dataset.planDate));
+        revealDay(selected + 1);
+      }
+    });
+    details.addEventListener('click', function (event) {
+      var taskButton = event.target.closest('[data-plan-task]');
+      var slotButton = event.target.closest('[data-plan-slot]');
+      if (taskButton) {
+        var task = Store.taskById(taskButton.dataset.planTask);
+        if (task) Tasks.openEditor(task);
+      }
+      if (slotButton) Events.openEditor(null, {
+        date: keys[selected], start: slotButton.dataset.planSlot, end: slotButton.dataset.end
+      });
+    });
+    showDay(selected);
+  }
+
+  function revealGridDay(host, day) {
+    var box = host.querySelector('.wgrid__scroll');
+    if (!box || box.scrollWidth <= box.clientWidth + 8) return;
+    var col = box.querySelector('.wgrid__day[data-day="' + day + '"]');
+    if (col) box.scrollLeft = Math.max(0, col.offsetLeft - 24);
+  }
+
   function renderGrid(host, weekNo) {
     var s = Store.settings();
     var mon = U.mondayOfWeek(weekNo, s.semesterStart);
@@ -264,10 +368,10 @@ var Courses = (function () {
           var dueK = U.dateKey(U.parseDateTime(t.due) || t.due);
           var label = dueK === U.dateKey(date2) ? '今天截止' :
             (dueK === U.dateKey(U.addDays(date2, 1)) ? '明天截止' : U.fmtMD(U.parseDateTime(t.due)) + '截止');
-          return '<span class="wblock__task" data-open-task="' + t.id + '" title="' + U.esc(t.title) + '">' +
+          return '<span class="wblock__task" data-open-task="' + U.esc(t.id) + '" title="' + U.esc(t.title) + '">' +
             '📌 ' + U.esc(label) + '</span>';
         }).join('');
-        return '<div class="wblock" data-id="' + c.id + '" title="' + U.esc(c.name) + '"' +
+        return '<div class="wblock" data-id="' + U.esc(c.id) + '" title="' + U.esc(c.name) + '"' +
           ' style="top:' + (top + 3) + 'px;height:' + h + 'px;left:calc(' + (lane.index * w) + '% + 3px);width:calc(' + w + '% - 5px);' +
           '--c:' + c.color + '">' +
           '<b class="wblock__name">' + U.esc(c.name) + '</b>' +
@@ -290,7 +394,7 @@ var Courses = (function () {
         });
         var evTop = (r.startPeriod - 1) * PERIOD_H;
         var evH = r.span * PERIOD_H - 6;
-        evBlocks += '<div class="wblock wblock--event" data-event="' + e.id + '" title="' +
+        evBlocks += '<div class="wblock wblock--event" data-event="' + U.esc(e.id) + '" title="' +
           U.esc(e.title + ' ' + Events.timeText(e)) + '"' +
           ' style="top:' + (evTop + 3) + 'px;height:' + evH + 'px;' +
           'left:' + (overlapCourse ? 'calc(50% + 2px)' : '3px') + ';' +
@@ -309,32 +413,23 @@ var Courses = (function () {
 
     /* 课表下面直接给出这一周的任务清单：
        手机一屏只看得到 3 天，光靠格子里的标记看不全一周的安排。 */
-    var wt = weekTasks(weekNo);
-    var weekTaskHTML = '';
-    if (!empty) {
-      weekTaskHTML = '<section class="panel weektasks"><div class="panel__head">' +
-        '<h3>本周要交的（第 ' + weekNo + ' 周）</h3>' +
-        '<button type="button" class="btn btn--ghost btn--sm" data-add-task-here>+ 加一个</button></div>';
-      if (!wt.length) {
-        weekTaskHTML += '<div class="empty-hint">这一周没有带截止时间的任务。</div>';
-      } else {
-        weekTaskHTML += '<ul class="wtlist">' + wt.map(function (t) {
-          var due = U.parseDateTime(t.due);
-          var c = Store.courseById(t.courseId);
-          var cd = U.countdown(t.due, new Date());
-          var k = U.dateKey(due);
-          var isPast = cd.level === 'over';
-          return '<li class="wt" data-open-task="' + t.id + '">' +
-            '<button type="button" class="wt__check" data-toggle-task="' + t.id + '" aria-label="完成"></button>' +
-            '<div class="wt__main"><b>' + U.esc(t.title) + '</b>' +
-            '<span>' + U.fmtMD(due) + ' 周' + '一二三四五六日'[(due.getDay() === 0 ? 6 : due.getDay() - 1)] +
-            (c ? ' · ' + U.esc(c.name) : '') + '</span></div>' +
-            '<span class="wt__due' + (isPast ? ' is-over' : '') + '">' + U.esc(cd.text) + '</span>' +
-            '</li>';
-        }).join('') + '</ul>';
-      }
-      weekTaskHTML += '</section>';
-    }
+    var wt = weekTasks(weekNo).filter(function (t) { return U.parseDateTime(t.due); })
+      .sort(function (a, b) { return U.parseDateTime(a.due) - U.parseDateTime(b.due); });
+    var weekTaskHTML = '<section class="panel weektasks"><div class="panel__head">' +
+      '<h3>本周待交</h3></div>' +
+      (wt.length ? '<ul class="wtlist">' + wt.map(function (t) {
+        var due = U.parseDateTime(t.due);
+        var c = Store.courseById(t.courseId);
+        var cd = U.countdown(t.due, new Date());
+        var isPast = cd.level === 'over';
+        return '<li class="wt" data-open-task="' + U.esc(t.id) + '">' +
+          '<button type="button" class="wt__check" data-toggle-task="' + U.esc(t.id) + '" aria-label="完成"></button>' +
+          '<div class="wt__main"><b>' + U.esc(t.title) + '</b>' +
+          '<span>' + U.fmtMD(due) + ' ' + U.DAY_NAMES[(due.getDay() + 6) % 7] + ' ' + U.fmtHM(due) +
+          (c ? ' · ' + U.esc(c.name) : '') + '</span></div>' +
+          '<span class="wt__due' + (isPast ? ' is-over' : '') + '">' + U.esc(cd.text) + '</span></li>';
+      }).join('') + '</ul>' : '<div class="empty-hint">这一周没有带截止时间的未完成任务。</div>') +
+      '</section>';
 
     /* 作息之外的活动：画不进格子（比如 22:00 之后、早上 7 点前），
        但也不能装作没有 —— 单列出来，点一下照样能改。 */
@@ -343,7 +438,7 @@ var Courses = (function () {
       oohHTML = '<section class="panel oohpanel"><div class="panel__head"><h3>作息之外的活动</h3>' +
         '<span class="dim">不在上课节次里，所以画不进格子</span></div><ul class="oohlist">' +
         outOfHours.map(function (o) {
-          return '<li data-event="' + o.event.id + '">' +
+          return '<li data-event="' + U.esc(o.event.id) + '">' +
             '<b>' + U.DAY_NAMES[(o.date.getDay() + 6) % 7] + '</b>' +
             '<span>' + U.esc(o.event.title) + '</span>' +
             '<em>' + Events.timeText(o.event) +
@@ -352,6 +447,8 @@ var Courses = (function () {
     }
 
     host.innerHTML =
+      '<section class="panel week-plan" data-week-plan></section>' +
+      '<h2 class="schedule-grid-title">周课表</h2>' +
       '<div class="wgrid__scroll">' +
       '<div class="wgrid' + (days === 5 ? ' wgrid--5' : '') + '" style="--ph:' + PERIOD_H + 'px">' +
       '<div class="wgrid__head">' + head + '</div>' +
@@ -360,6 +457,9 @@ var Courses = (function () {
       (empty ? '<div class="empty-hint">还没有课程。点任意空白格，或右上角「+ 添加课程」开始排课。</div>' : '') +
       weekTaskHTML +
       oohHTML;
+
+    var plan = host.querySelector('[data-week-plan]');
+    if (plan) renderWeekPlan(plan, mon, wt, function (day) { revealGridDay(host, day); });
 
     /* 点活动块 / 列表项 → 打开活动编辑器 */
     host.querySelectorAll('[data-event]').forEach(function (el) {
@@ -375,25 +475,13 @@ var Courses = (function () {
       });
     });
 
-    /* 窄屏上横向滚一下，把"今天"那一列先露出来。
-       手机一屏只看得到 3 天，不滚的话每次打开都停在周一，
-       今天的课还得手动滑过去找。（桌面 7 列都看得见，不会触发。） */
-    (function scrollToToday() {
-      var box = host.querySelector('.wgrid__scroll');
-      if (!box) return;
-      var today = new Date().getDay();            // 0=周日
-      var day = today === 0 ? 7 : today;          // 1=周一 … 7=周日
-      var isThisWeek = Store.currentWeek() === weekNo;
+    /* 窄屏只显示几列，保存活动或任务后仍定位到选中的日期。 */
+    if (plan) {
       setTimeout(function () {
-        if (!isThisWeek) return;
-        if (box.scrollWidth <= box.clientWidth + 8) return;   // 没溢出就不用滚
-        var col = box.querySelector('.wgrid__day[data-day="' + day + '"]');
-        if (!col) return;
-        // 让今天那列靠左显示，同时留一点上一列的边，能看出还能往左滑
-        var target = col.offsetLeft - 24;
-        box.scrollLeft = Math.max(0, target);
+        var activeDay = plan.querySelector('[data-plan-date][aria-pressed="true"]');
+        if (activeDay) revealGridDay(host, Number(activeDay.dataset.planDate) + 1);
       }, 0);
-    })();
+    }
     host.querySelectorAll('.wblock').forEach(function (el) {
       el.addEventListener('click', function (e) {
         e.stopPropagation();
@@ -410,7 +498,7 @@ var Courses = (function () {
 
   /** 本周任务清单上的交互：勾选完成 / 打开编辑 / 就地加一个 */
   function bindWeekTasks(host, weekNo) {
-    host.addEventListener('click', function (e) {
+    host.onclick = function (e) {
       var tg = e.target.closest ? e.target.closest('[data-toggle-task]') : null;
       if (tg) {
         e.stopPropagation();
@@ -421,10 +509,9 @@ var Courses = (function () {
       var ot = e.target.closest ? e.target.closest('.wt[data-open-task]') : null;
       if (ot) { Tasks.openEditor(Store.taskById(ot.dataset.openTask)); return; }
       if (e.target.closest && e.target.closest('[data-add-task-here]')) {
-        var mon = U.mondayOfWeek(weekNo, Store.settings().semesterStart);
-        Tasks.openEditor(null, { due: U.fmtYMD(U.addDays(mon, 4)) + 'T22:00' });
+        Tasks.openEditor(null, { due: selectedPlanningDay + 'T22:00' });
       }
-    });
+    };
   }
 
   /**
@@ -668,7 +755,7 @@ var Courses = (function () {
       return;
     }
     host.innerHTML = '<div class="courselist">' + courses.map(function (c) {
-      return '<button type="button" class="courselist__item" data-id="' + c.id + '">' +
+      return '<button type="button" class="courselist__item" data-id="' + U.esc(c.id) + '">' +
         '<span class="dot" style="--c:' + c.color + '"></span>' +
         '<span class="courselist__name">' + U.esc(c.name) + '</span>' +
         '<span class="courselist__meta">' + U.DAY_NAMES[c.day - 1] + ' 第' + c.startPeriod +

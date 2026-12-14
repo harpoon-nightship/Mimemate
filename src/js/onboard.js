@@ -31,6 +31,7 @@ var Onboard = (function () {
   /** 第一步：学期 —— 带实时反馈，学生自己就能校准 */
   function stepSemester(data, onDone) {
     var st = Store.settings();
+    var canSignIn = typeof CloudSync !== 'undefined' && CloudSync.enabled() && !CloudSync.signedIn();
     var api = Modal.open({
       title: '第 1 步 / 共 3 步 · 设置学期',
       html:
@@ -46,7 +47,10 @@ var Onboard = (function () {
         '然后把上面的日期前后调一调，直到下面的提示和你看到的一致就行。</p>' +
         '<p class="dim">快捷填入：<button type="button" class="btn btn--ghost btn--sm" data-ob-preset>' +
         DEFAULTS.gdufe.label + '（9月7日 · 19周）</button></p>',
-      buttons: [
+      buttons: (canSignIn ? [{
+        label: '已有账号，登录同步',
+        onClick: function () { App.go('settings'); return true; }
+      }] : []).concat([
         { label: '跳过', onClick: function () { onDone(); return true; } },
         {
           label: '下一步', className: 'btn--primary',
@@ -64,7 +68,7 @@ var Onboard = (function () {
             return true;
           }
         }
-      ]
+      ])
     });
 
     function refresh() {
@@ -97,19 +101,18 @@ var Onboard = (function () {
 
   /** 第二步：导入课表 —— 把三条入口摆出来，导完自动进第三步 */
   function stepImport(data, onDone) {
+    var canLoadSample = typeof CloudSync === 'undefined' || !CloudSync.signedIn();
     var api = Modal.open({
       title: '第 2 步 / 共 3 步 · 导入课表',
       html:
-        '<p class="confirm-text">课表不用一门门敲。下面两种最省事：</p>' +
         '<div class="imp__ways">' +
-        '<button type="button" class="imp__way imp__way--best" data-ob-coursefile>' +
-        '<b>同学发给你的课表文件（推荐）</b>' +
-        '<span>班长/学委发在群里的那个 .json 文件，选中它就行 —— 学期、作息、课表一次全设好</span></button>' +
-        '<button type="button" class="imp__way" data-ob-sample>' +
-        '<b>先看看它长什么样</b>' +
-        '<span>载入一份示例课表，随便点点看（之后可以一键清空，不会影响你自己的数据）</span></button>' +
+        '<button type="button" class="imp__way imp__way--best" data-ob-school>' +
+        '<b>从广财教务系统导入</b><span>在电脑上打开学期课表，导入前先核对课程。</span></button>' +
+        '<button type="button" class="imp__way" data-ob-coursefile>' +
+        '<b>导入同学发的课表文件</b>' +
+        '<span>选择课表 JSON 后先核对课程，可同时应用文件中的学期和作息。</span></button>' +
         '</div>' +
-        '<details class="imp__more"><summary>没有课表文件？自己从教务系统弄（三种方式）</summary>' +
+        '<details class="imp__more"><summary>其他导入方式和示例课表</summary>' +
         '<div class="imp__ways">' +
         '<button type="button" class="imp__way" data-ob-paste>' +
         '<b>粘贴教务系统的课表</b><span>在教务系统课表页 Ctrl+A 全选、Ctrl+C 复制，回来粘贴 —— 最准</span></button>' +
@@ -117,6 +120,8 @@ var Onboard = (function () {
         '<b>识别课表截图</b><span>选一张课表截图自动认（要在装了识别服务的电脑上，手机上不行）</span></button>' +
         '<button type="button" class="imp__way" data-ob-file>' +
         '<b>从文件导入</b><span>导入之前导出的备份 JSON，或「识别课表截图.bat」生成的 html</span></button>' +
+        (canLoadSample ? '<button type="button" class="imp__way" data-ob-sample>' +
+          '<b>查看示例课表</b><span>载入虚构课程，熟悉课表和待办的用法。</span></button>' : '') +
         '</div>' +
         '</details>' +
         '<input type="file" hidden accept=".json" data-ob-courseinput>' +
@@ -140,6 +145,7 @@ var Onboard = (function () {
     }
 
     api.body.addEventListener('click', function (e) {
+      if (e.target.closest('[data-ob-school]')) { SchoolImport.open(); return; }
       if (e.target.closest('[data-ob-paste]')) { Importer.openWizard(); return; }
       if (e.target.closest('[data-ob-ocr]')) { Importer.openWizard({ focus: 'ocr' }); return; }
       if (e.target.closest('[data-ob-file]')) { Importer.openWizard({ focus: 'file' }); return; }
@@ -154,34 +160,33 @@ var Onboard = (function () {
           html: '<p>会载入一份示例课表（不是你的课），让你先看看长什么样。</p>' +
             '<p class="dim">看完在「设置 → 清空全部数据」就能清掉，之后再导入自己的。</p>',
           onOk: function () {
-            Store.seed();
-            App.render();
-            Toast.show('示例课表已载入，去课表页看看', 'ok', 4000);
-            showCount();
+            try {
+              Store.seed();
+              App.render();
+              Toast.show('示例课表已载入，去课表页看看', 'ok', 4000);
+              showCount();
+            } catch (error) { Toast.show(error.message, 'error', 5000); }
           }
         });
         return;
       }
     });
 
-    /* 同学发的课表文件：选中后直接导入 —— 学期、作息、课表一次到位 */
+    /* 同学发的课表文件先进入课程预览。 */
     api.body.querySelector('[data-ob-courseinput]').addEventListener('change', function (e) {
       var f = e.target.files && e.target.files[0];
       e.target.value = '';
       if (!f) return;
       var reader = new FileReader();
       reader.onload = function () {
+        if (!api.active()) return;
         var txt = String(reader.result);
-        var j = null;
-        try { j = JSON.parse(txt); } catch (err) { j = null; }
-        if (!j || !(j.courses || j.timemate === 'coursefile')) {
-          Toast.show('这个文件不像是课表文件（应该是 .json）', 'error', 5000);
+        var parsed = Importer.parseInput(txt);
+        if (parsed.meta.source !== 'datafile' || !parsed.courses.length) {
+          Toast.show('文件里没有可导入的课程', 'error', 5000);
           return;
         }
-        Store.importText(txt);
-        App.render();
-        Toast.show('已导入 ' + Store.get().courses.length + ' 门课，学期也设好了', 'ok', 5000);
-        showCount();
+        Importer.openPreview(parsed);
       };
       reader.onerror = function () { Toast.show('文件读取失败', 'error'); };
       reader.readAsText(f, 'utf-8');
@@ -214,7 +219,9 @@ var Onboard = (function () {
         '<li><b>任务</b>页可以直接打字加待办：<code>明天 22:00 交高数作业 !!!</code></li>' +
         '<li><b>规划</b>页放长期目标（期末复习、课程设计…），月/周视图里能看到分布。</li>' +
         '<li><b>想在上课前收到提醒：</b>「设置 → 导出到手机日历」把课表导进手机系统日历。</li>' +
-        '<li><b>换手机/换电脑：</b>「设置 → 导出备份」，数据只存在本机，记得偶尔备份。</li>' +
+        (typeof CloudSync !== 'undefined' && CloudSync.enabled()
+          ? '<li><b>换手机或电脑：</b>在「设置 → 云端同步」登录同一账号，联网打开页面即可同步课表和待办。</li>'
+          : '<li><b>换手机或电脑：</b>在「设置 → 本机备份与导出」导出备份，再到新设备导入。</li>') +
         '</ul>',
       buttons: [{ label: '开始使用', className: 'btn--primary', onClick: function () { onDone(); return true; } }]
     });

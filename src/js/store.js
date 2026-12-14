@@ -6,7 +6,9 @@
 var Store = (function () {
   'use strict';
 
-  var KEY = 'timemate.state.v1';
+  var GUEST_KEY = 'timemate.state.v1';
+  var KEY = GUEST_KEY;
+  var workspaceVersion = 0;
   var APP_TAG = 'TimeMate';
 
   var PALETTE = [
@@ -68,6 +70,9 @@ var Store = (function () {
       reviews: {},
       /** 成绩：一门课一条（课表里没有学分，所以学分记在这里） */
       grades: [],
+      /** 收支：金额用整数分保存，避免浮点误差；旧备份没有账本时保持为空。 */
+      ledger: [],
+      ledgerSync: { owner: '', service: '', base: {}, conflicts: {}, lastSyncAt: 0 },
       /** 提醒去重记录：{"2025-09-01|c_xxx|1": timestamp} */
       notified: {}
     };
@@ -287,6 +292,94 @@ var Store = (function () {
   }
 
 
+  var LEDGER_CATEGORIES = {
+    expense: ['餐饮', '交通', '日用', '学习', '娱乐', '住宿', '其他'],
+    income: ['生活费', '兼职', '奖学金', '退款', '其他']
+  };
+
+  function ledgerDate(value) {
+    var text = String(value || '');
+    if (!/^[1-9]\d{3}-\d{2}-\d{2}$/.test(text)) return false;
+    var date = U.parseDateTime(text);
+    return !!date && U.fmtYMD(date) === text;
+  }
+
+  /** 人民币元转整数分；不接受负数、科学计数或超过两位的小数。 */
+  function moneyCents(value) {
+    var text = String(value == null ? '' : value).trim();
+    if (!/^(?:\d+|\d*\.\d{1,2})$/.test(text)) return null;
+    var parts = text.split('.');
+    var cents = Number(parts[0] || 0) * 100 + Number(((parts[1] || '') + '00').slice(0, 2));
+    return cents > 0 && cents <= 999999999 && Math.floor(cents) === cents ? cents : null;
+  }
+
+  function normLedgerEntry(entry) {
+    if (!entry || (entry.type !== 'income' && entry.type !== 'expense') || !ledgerDate(entry.date)) return null;
+    var cents = entry.amountCents;
+    if (typeof cents !== 'number' || !isFinite(cents) || cents <= 0 || cents > 999999999 || Math.floor(cents) !== cents) return null;
+    var categories = LEDGER_CATEGORIES[entry.type];
+    return {
+      id: String(entry.id || U.uid('cash')),
+      type: entry.type,
+      amountCents: cents,
+      date: entry.date,
+      category: categories.indexOf(entry.category) >= 0 ? entry.category : '其他',
+      note: String(entry.note || '').trim().slice(0, 200),
+      at: num(entry.at, 0) || Date.now()
+    };
+  }
+
+  function ledger() { return state.ledger || []; }
+  function ledgerById(id) { return ledger().filter(function (entry) { return entry.id === id; })[0] || null; }
+
+  /** 写入失败时保留原账本，并让编辑器保持打开，不能把失败报成成功。 */
+  function writeLedger(entries, reason) {
+    var previous = state.ledger;
+    state.ledger = entries;
+    if (!persist()) {
+      state.ledger = previous;
+      throw new Error('账目未保存：本地存储写入失败，请先导出备份并检查空间');
+    }
+    emit(reason);
+  }
+
+  function saveLedgerEntry(entry) {
+    var record = normLedgerEntry(entry);
+    if (!record) throw new Error('请检查收支类型、日期和金额（大于 0，最多两位小数）');
+    var previous = entry.id ? ledgerById(String(entry.id)) : null;
+    if (entry.id && !previous) throw new Error('这笔记录已不存在，请刷新后重试');
+    if (previous) record.at = previous.at;
+    var entries = ledger().slice();
+    var index = previous ? entries.indexOf(previous) : -1;
+    if (index >= 0) entries[index] = record;
+    else entries.push(record);
+    writeLedger(entries, 'ledger:save');
+    return record;
+  }
+
+  function removeLedgerEntry(id) {
+    if (!ledgerById(id)) return false;
+    if (!snapshotSave('删除收支记录前')) throw new Error('未能保存删除前快照，已保留这笔记录，请先导出备份');
+    writeLedger(ledger().filter(function (entry) { return entry.id !== id; }), 'ledger:remove');
+    return true;
+  }
+
+  function importLedgerEntries(records) {
+    var entries = ledger().slice();
+    var ids = new Set(entries.map(function (entry) { return entry.id; }));
+    var added = 0;
+    records.forEach(function (record) {
+      var entry = normLedgerEntry(record);
+      if (!entry) throw new Error('导入记录格式不正确');
+      if (ids.has(entry.id)) return;
+      ids.add(entry.id);
+      entries.push(entry);
+      added++;
+    });
+    if (added) withRecovery('导入账单前', function () { writeLedger(entries, 'ledger:import'); });
+    return added;
+  }
+
   function normPlan(p) {
     p = p || {};
     var ms = normMilestones(p.milestones);
@@ -305,6 +398,40 @@ var Store = (function () {
     };
   }
 
+  // 同步基线随账本一起落盘：断网、刷新或上传响应丢失后仍能判断哪些记录待同步。
+  // 登录凭证另外保存，不进入本结构、备份或快照。
+  function normLedgerSync(raw) {
+    var out = { owner: '', service: '', base: {}, conflicts: {}, lastSyncAt: 0 };
+    if (!raw || !raw.owner || !raw.service) return out;
+    out.owner = String(raw.owner);
+    out.service = String(raw.service);
+    out.lastSyncAt = Math.max(0, num(raw.lastSyncAt, 0));
+    ['base', 'conflicts'].forEach(function (key) {
+      Object.keys(raw[key] || {}).forEach(function (id) {
+        if (['__proto__', 'constructor', 'prototype'].indexOf(id) >= 0) return;
+        var row = raw[key][id];
+        if (!row || !Number.isSafeInteger(row.revision) || row.revision < 1) return;
+        var value = row.value === null ? null : normLedgerEntry(row.value);
+        if (row.value !== null && (!value || value.id !== id)) return;
+        out[key][id] = { revision: row.revision, value: value };
+      });
+    });
+    return out;
+  }
+
+  function ledgerSyncState() { return U.clone(state.ledgerSync); }
+
+  function commitLedgerSync(entries, sync) {
+    update(function (s) {
+      s.ledger = entries.map(function (entry) {
+        var record = normLedgerEntry(entry);
+        if (!record) throw new Error('云端账目格式不兼容，已停止同步');
+        return record;
+      });
+      s.ledgerSync = normLedgerSync(sync);
+    }, 'cloud:ledger');
+  }
+
   function normalize(raw) {
     var base = defaults();
     if (!raw || typeof raw !== 'object') return base;
@@ -318,6 +445,8 @@ var Store = (function () {
       showWeekend: s.showWeekend === undefined ? true : !!s.showWeekend,
       theme: ['auto', 'light', 'dark'].indexOf(s.theme) >= 0 ? s.theme : 'auto',
       targetAvg: U.clamp(num(s.targetAvg, 85), 0, 100),
+      lastBackupAt: Math.max(0, num(s.lastBackupAt, 0)),
+      backupSnoozeUntil: Math.max(0, num(s.backupSnoozeUntil, 0)),
       notify: {
         enabled: !!(s.notify && s.notify.enabled),
         classBefore: U.clamp(num(s.notify && s.notify.classBefore, 15), 0, 240),
@@ -331,7 +460,14 @@ var Store = (function () {
     base.tasks = (Array.isArray(raw.tasks) ? raw.tasks : []).map(normTask);
     base.goals = (Array.isArray(raw.goals) ? raw.goals : []).map(normGoal);
     base.grades = (Array.isArray(raw.grades) ? raw.grades : []).map(normGrade);
+    var ledgerIds = Object.create(null);
+    base.ledger = (Array.isArray(raw.ledger) ? raw.ledger : []).map(normLedgerEntry).filter(function (entry) {
+      if (!entry || ledgerIds[entry.id]) return false;
+      ledgerIds[entry.id] = true;
+      return true;
+    });
     base.plans = (Array.isArray(raw.plans) ? raw.plans : []).map(normPlan);
+    base.ledgerSync = normLedgerSync(raw.ledgerSync);
     base.reviews = normReviews(raw.reviews);
     base.notified = (raw.notified && typeof raw.notified === 'object') ? raw.notified : {};
     if (raw.meta && raw.meta.updatedAt) base.meta.updatedAt = raw.meta.updatedAt;
@@ -342,6 +478,12 @@ var Store = (function () {
 
   var state = defaults();
   var subs = [];
+  var lastSaved = null;
+  var cloudWriteAllowed = null;
+
+  function canWrite() {
+    return (!cloudWriteAllowed || cloudWriteAllowed()) && localStorage.getItem(KEY) === lastSaved;
+  }
 
   function emit(reason) {
     subs.forEach(function (fn) {
@@ -356,10 +498,17 @@ var Store = (function () {
   function persist() {
     state.meta.updatedAt = Date.now();
     try {
-      localStorage.setItem(KEY, JSON.stringify(state));
+      if (!canWrite()) {
+        throw new Error('另一标签页已更新数据，请刷新后重试');
+      }
+      var text = JSON.stringify(state);
+      localStorage.setItem(KEY, text);
+      lastSaved = text;
+      return true;
     } catch (e) {
       console.error('[TimeMate] 保存失败', e);
       if (window.Toast) Toast.show('本地存储写入失败（可能空间已满），请导出备份', 'error', 5000);
+      return false;
     }
   }
 
@@ -367,6 +516,7 @@ var Store = (function () {
     var raw = null;
     try {
       var txt = localStorage.getItem(KEY);
+      lastSaved = txt;
       if (txt) raw = JSON.parse(txt);
     } catch (e) {
       console.error('[TimeMate] 读取本地数据失败', e);
@@ -374,7 +524,7 @@ var Store = (function () {
     /* 内置课表版（/class/ 那种）：页面上带了 window.__TM_SEED，
        只在本地还没有数据时用一次 —— 等于"第一次打开就已经有课表了"。
        之后一律用用户自己的数据，他自己改的课不会被内置数据覆盖。 */
-    if (!raw && typeof window !== 'undefined' && window.__TM_SEED) {
+    if (!raw && KEY === GUEST_KEY && typeof window !== 'undefined' && window.__TM_SEED) {
       try {
         raw = window.__TM_SEED;
         /* 已经用上了就把"这份课表问过了"记下来，免得下次启动又问
@@ -386,8 +536,14 @@ var Store = (function () {
       }
     }
     state = normalize(raw);
+    if (KEY !== GUEST_KEY) {
+      var base = raw && raw.cloudBase;
+      state.cloudBase = base && Number.isSafeInteger(base.revision) && base.revision >= 0 && typeof base.signature === 'string'
+        ? { revision: base.revision, signature: base.signature, scope: base.scope === 'workspace-v2' ? base.scope : 'schedule-tasks-v1' }
+        : { revision: 0, signature: cloudSignature(cloudData()) };
+    }
     if (raw && raw.timemate === 'coursefile') {
-      try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {}
+      persist();
     }
     return state;
   }
@@ -403,15 +559,181 @@ var Store = (function () {
 
   var SNAP_KEY = KEY + '.snapshot';
 
+  var CLOUD_EXTRA_LISTS = ['events', 'plans', 'goals', 'grades', 'ledger'];
+
+  function cloudScope() {
+    return (state.cloudBase && state.cloudBase.scope) || 'schedule-tasks-v1';
+  }
+
+  function cloudData(scope) {
+    var payload = {
+      scope: scope || cloudScope(),
+      settings: { semesterStart: state.settings.semesterStart, totalWeeks: state.settings.totalWeeks },
+      periods: state.periods,
+      courses: state.courses,
+      tasks: state.tasks
+    };
+    if (payload.scope === 'workspace-v2') {
+      payload.extras = { reviews: state.reviews, targetAvg: state.settings.targetAvg };
+      CLOUD_EXTRA_LISTS.forEach(function (key) { payload.extras[key] = state[key] || []; });
+    }
+    return U.clone(payload);
+  }
+
+  function hasCloudExtras(data) {
+    var extras = data ? data.extras : cloudData('workspace-v2').extras;
+    return CLOUD_EXTRA_LISTS.some(function (key) { return extras[key].length > 0; }) ||
+      Object.keys(extras.reviews).length > 0 || extras.targetAvg !== defaults().settings.targetAvg;
+  }
+
+  function copyCloudExtras(data, target) {
+    var next = normalize(Object.assign({ settings: { targetAvg: data.extras.targetAvg } }, data.extras));
+    CLOUD_EXTRA_LISTS.forEach(function (key) { target[key] = next[key]; });
+    target.reviews = next.reviews;
+    target.settings.targetAvg = next.settings.targetAvg;
+  }
+
+  function importGuestCloudExtras(data) {
+    if (hasCloudExtras()) throw new Error('账号在这台设备上已有其他资料，已保留原内容');
+    update(function (s) { copyCloudExtras(data, s); }, 'cloud:guest-extras');
+  }
+
+  function hasLocalOnlyData() {
+    var initial = defaults().settings;
+    var changedPreferences = ['studentName', 'school', 'showWeekend', 'theme', 'notify'].some(function (key) {
+      return cloudSignature(state.settings[key]) !== cloudSignature(initial[key]);
+    });
+    return changedPreferences || (cloudScope() !== 'workspace-v2' && hasCloudExtras());
+  }
+
+  // Postgres JSONB can return object keys in a different order.
+  function cloudSignature(data) {
+    return JSON.stringify(data, function (key, value) {
+      if (!value || typeof value !== 'object' || Array.isArray(value)) return value;
+      var sorted = Object.create(null);
+      Object.keys(value).sort().forEach(function (name) { sorted[name] = value[name]; });
+      return sorted;
+    });
+  }
+
+  function workspaceStamp(includeRecovery) {
+    // Background sync and backup reminders can change metadata without changing user data.
+    var data = Object.assign({}, state, { settings: Object.assign({}, state.settings) });
+    delete data.meta;
+    delete data.notified;
+    delete data.cloudBase;
+    delete data.ledgerSync;
+    delete data.settings.lastBackupAt;
+    delete data.settings.backupSnoozeUntil;
+    return {
+      version: workspaceVersion,
+      data: cloudSignature(data),
+      recovery: includeRecovery ? localStorage.getItem(SNAP_KEY) : undefined
+    };
+  }
+
+  function assertWorkspaceUnchanged(stamp) {
+    var current = workspaceStamp(stamp.recovery !== undefined);
+    if (current.version !== stamp.version || current.data !== stamp.data ||
+        current.recovery !== stamp.recovery || !canWrite()) {
+      throw new Error('工作区数据已变化，请重新打开确认窗口后再操作');
+    }
+  }
+
+  function useCloudAccount(account, writeAllowed) {
+    var key = account ? 'timemate.cloud.v1.' + account : GUEST_KEY;
+    if (key === KEY) return;
+    KEY = key;
+    workspaceVersion++;
+    SNAP_KEY = key + '.snapshot';
+    lastSaved = null;
+    cloudWriteAllowed = account ? writeAllowed : null;
+    load();
+    emit('cloud:account');
+  }
+
+  function cloudBase() {
+    if (!state.cloudBase) throw new Error('请先登录云端账号');
+    return U.clone(state.cloudBase);
+  }
+
+  function clearCloudCache() {
+    if (KEY === GUEST_KEY || !canWrite()) {
+      throw new Error('本机数据已在另一标签页变化，请重新核对后再清除');
+    }
+    localStorage.removeItem(SNAP_KEY);
+    localStorage.removeItem(KEY);
+  }
+
+  function recordCloudRevision(data, revision) {
+    cloudBase();
+    update(function (s) {
+      s.cloudBase = { revision: revision, scope: data.scope, signature: cloudSignature(data) };
+    }, 'cloud:revision');
+  }
+
+  function applyCloudData(data, revision, keepSnapshot) {
+    cloudBase();
+    var next = normalize(data);
+    function apply() {
+      update(function (s) {
+        s.settings.semesterStart = next.settings.semesterStart;
+        s.settings.totalWeeks = next.settings.totalWeeks;
+        s.periods = next.periods;
+        s.courses = next.courses;
+        s.tasks = next.tasks;
+        if (data.scope === 'workspace-v2') copyCloudExtras(data, s);
+        s.cloudBase = { revision: revision, scope: data.scope, signature: cloudSignature(cloudData(data.scope)) };
+      }, 'cloud:pull');
+    }
+    if (keepSnapshot) withRecovery('采用云端版本前', apply);
+    else apply();
+  }
+
+  function hasData() {
+    return ['courses', 'tasks'].concat(CLOUD_EXTRA_LISTS).some(function (key) {
+      return (state[key] || []).length > 0;
+    }) || Object.keys(state.reviews || {}).length > 0;
+  }
+
   /** 破坏性操作前留一份快照（当前数据为空就不留）。reason 说明来源。 */
-  function snapshotSave(reason) {
-    if (!(state.courses.length || state.tasks.length || state.plans.length ||
-      (state.grades || []).length)) return false;
+  function snapshotSave(reason, includeEmpty) {
+    if (!includeEmpty && !hasData()) return false;
     try {
-      localStorage.setItem(SNAP_KEY, JSON.stringify({ at: Date.now(), reason: reason || '', data: state }));
+      writeRecovery(reason);
       return true;
     } catch (e) {
-      return false;   // 快照失败不能影响主流程
+      return false;
+    }
+  }
+
+  function writeRecovery(reason) {
+    if (!canWrite()) throw new Error('本机数据或账号已变化');
+    var value = JSON.stringify({ at: Date.now(), reason: reason || '', data: state });
+    localStorage.setItem(SNAP_KEY, value);
+    return value;
+  }
+
+  function withRecovery(reason, apply) {
+    var key = SNAP_KEY;
+    var previous, written;
+    try {
+      previous = localStorage.getItem(key);
+      written = writeRecovery(reason);
+    } catch (e) {
+      throw new Error('无法保存本机恢复点，已保留原数据。请先导出备份或刷新后重试');
+    }
+    try {
+      return apply();
+    } catch (error) {
+      // Leave another tab's recovery point alone.
+      try {
+        if (localStorage.getItem(key) === written) {
+          if (previous === null) localStorage.removeItem(key);
+          else localStorage.setItem(key, previous);
+        }
+      } catch (ignored) {}
+      throw error;
     }
   }
 
@@ -434,17 +756,13 @@ var Store = (function () {
 
   /** 用快照恢复（会先把当前状态也存成快照，恢复错了还能退回来） */
   function snapshotRestore() {
+    if (KEY !== GUEST_KEY && !canWrite()) throw new Error('本机数据或账号已变化，请刷新后重试');
     var raw = null;
     try { raw = localStorage.getItem(SNAP_KEY); } catch (e) { raw = null; }
     if (!raw) throw new Error('没有可恢复的数据');
     var o = JSON.parse(raw);
-    var current = state;
-    state = normalize(o.data);
-    try {
-      localStorage.setItem(SNAP_KEY, JSON.stringify({ at: Date.now(), reason: '恢复前的状态', data: current }));
-    } catch (e) { /* 忽略 */ }
-    persist();
-    emit('restore');
+    var data = backupData(o);
+    replaceAll(data, 'restore', '恢复前的状态');
     return state;
   }
 
@@ -455,11 +773,11 @@ var Store = (function () {
 
   /**
    * 该不该提醒备份？返回 null = 不用提醒。
-   * 规则：有数据 +（从没备份过 或 超过 14 天没备份）+ 不在「稍后」期内。
+   * 规则：有数据 +（从没备份过 或 超过 7 天没备份）+ 不在「稍后」期内。
    */
   function backupReminder() {
     var s = state.settings;
-    if (!(state.courses.length || state.tasks.length || state.plans.length)) return null;
+    if (!hasData()) return null;
     var last = s.lastBackupAt || 0;
     if ((s.backupSnoozeUntil || 0) > Date.now()) return null;
     /* 7 天提醒一次：数据只在本机，清浏览器数据 / 换设备都会丢，\
@@ -470,7 +788,8 @@ var Store = (function () {
       days: last ? Math.floor((Date.now() - last) / 86400000) : 0,
       courses: state.courses.length,
       tasks: state.tasks.length,
-      plans: state.plans.length
+      plans: state.plans.length,
+      ledger: ledger().length
     };
   }
 
@@ -531,11 +850,8 @@ var Store = (function () {
    * 返回 null = 不用问；否则返回提示要用到的数字。
    */
   function seedPending() {
-    var seed = seedState();
-    if (!seed) return null;
-    var empty = !(state.courses.length || state.tasks.length || state.plans.length ||
-      (state.grades || []).length);
-    if (empty) return null;            // 空的时候本来就自动用了，不用问
+    var seed = KEY === GUEST_KEY && seedState();
+    if (!seed || !hasData()) return null;
     var fp = seedFingerprint(seed);
     if (seedOffered(fp)) return null;
     return {
@@ -549,11 +865,10 @@ var Store = (function () {
 
   /** 用内置课表替换本机数据（先留快照，设置页可撤销）。返回是否成功。 */
   function applySeed() {
-    var seed = seedState();
+    var seed = KEY === GUEST_KEY && seedState();
     if (!seed) return false;
     var fp = seedFingerprint(seed);
-    snapshotSave('用内置课表替换前');
-    replaceAll(seed, 'seed');
+    replaceAll(seed, 'seed', '用内置课表替换前');
     markSeedOffered(fp);
     return true;
   }
@@ -577,18 +892,27 @@ var Store = (function () {
 
   /** 所有写操作的统一入口 */
   function update(mutator, reason) {
-    var r = mutator(state);
-    persist();
+    var previous = U.clone(state);
+    var r;
+    try {
+      r = mutator(state);
+      if (!persist()) throw new Error('本地保存失败，请导出备份或刷新后重试');
+    } catch (e) { state = previous; throw e; }
     emit(reason || 'update');
     return r;
   }
 
-  function replaceAll(next, reason) {
-    // 导入会整个替换数据，先留一份（'clear'/'seed' 自己已经存过了）
-    if (reason !== 'clear' && reason !== 'seed') snapshotSave('导入新数据前');
-    state = normalize(next);
-    persist();
-    emit(reason || 'replace');
+  function replaceAll(next, reason, recoveryReason) {
+    var previous = state;
+    var replacement = normalize(next);
+    // 备份来自另一设备时不能把它的同步身份带进本机；导入的账目视为本机修改。
+    replacement.ledgerSync = previous.ledgerSync;
+    if (previous.cloudBase) replacement.cloudBase = previous.cloudBase;
+    withRecovery(recoveryReason || '导入新数据前', function () {
+      state = replacement;
+      if (!persist()) { state = previous; throw new Error('修改未保存，请刷新后重试'); }
+      emit(reason || 'replace');
+    });
   }
 
   /* ---------- 查询辅助 ---------- */
@@ -727,30 +1051,75 @@ var Store = (function () {
 
   /* ---------- 导入 / 导出 ---------- */
 
-  function exportObject() {
-    return {
+  function backupCopy(source) {
+    var data = U.clone(source);
+    delete data.ledgerSync;
+    delete data.cloudBase;
+    return data;
+  }
+
+  function exportObject(includeRecovery) {
+    var backup = {
       app: APP_TAG,
       version: 1,
       exportedAt: new Date().toISOString(),
-      data: U.clone(state)
+      data: backupCopy(state)
     };
+    if (includeRecovery) {
+      var saved = localStorage.getItem(SNAP_KEY);
+      if (saved) {
+        var snapshot = JSON.parse(saved);
+        backup.recovery = { at: snapshot.at, data: backupCopy(backupData(snapshot)) };
+      }
+    }
+    return backup;
   }
 
-  function exportText() {
-    return JSON.stringify(exportObject(), null, 2);
+  function exportText(includeRecovery) {
+    return JSON.stringify(exportObject(includeRecovery), null, 2);
   }
 
-  /** 接受 TimeMate 导出文件，也接受裸数据对象 */
+  function isCourseFile(parsed) {
+    var data = parsed && (parsed.data || parsed);
+    if (!data || typeof data !== 'object') return false;
+    if (data.timemate === 'coursefile' || parsed.timemate === 'coursefile') return true;
+    return Array.isArray(data.courses) && !['tasks', 'events', 'plans', 'goals', 'reviews', 'grades', 'ledger'].some(function (key) {
+      return Object.prototype.hasOwnProperty.call(data, key);
+    });
+  }
+
+  function backupData(parsed) {
+    var data = parsed && (parsed.data || parsed);
+    var arrays = ['courses', 'tasks'].concat(CLOUD_EXTRA_LISTS);
+    var objects = ['settings', 'reviews'];
+    function contains(key) { return Object.prototype.hasOwnProperty.call(data, key); }
+    function isObject(value) { return value && typeof value === 'object' && !Array.isArray(value); }
+    if (!isObject(data) || !arrays.concat(objects).some(contains)) {
+      throw new Error('文件内容不像 TimeMate 备份');
+    }
+    if (arrays.some(function (key) { return contains(key) && !Array.isArray(data[key]); }) ||
+        objects.some(function (key) { return contains(key) && !isObject(data[key]); }) ||
+        (contains('periods') && !Array.isArray(data.periods))) {
+      throw new Error('备份中的数据格式无效，已保留原数据');
+    }
+    return data;
+  }
+
+  /** 接受 TimeMate 导出文件，也接受裸数据对象。课表文件只能追加课程。 */
   function importText(text) {
     var parsed;
     try { parsed = JSON.parse(text); } catch (e) {
       throw new Error('不是合法的 JSON 文件');
     }
     var data = parsed && parsed.data ? parsed.data : parsed;
-    if (!data || typeof data !== 'object' || (!data.courses && !data.tasks && !data.plans && !data.settings)) {
-      throw new Error('文件内容不像 TimeMate 数据（缺少 settings/courses/tasks）');
+    if (isCourseFile(parsed)) {
+      if (!Array.isArray(data.courses)) throw new Error('课表文件缺少课程列表');
+      var courses = data.courses.filter(function (course) { return course && String(course.name || '').trim(); })
+        .map(function (course) { return normCourse(Object.assign({}, course, { id: U.uid('c') })); });
+      if (courses.length) update(function (s) { s.courses = s.courses.concat(courses); }, 'courses:import');
+      return state;
     }
-    replaceAll(data, 'import');
+    replaceAll(backupData(parsed), 'import');
     return state;
   }
 
@@ -761,6 +1130,7 @@ var Store = (function () {
       tasksOpen: state.tasks.filter(function (t) { return !t.done; }).length,
       plans: state.plans.length,
       grades: (state.grades || []).length,
+      ledger: ledger().length,
       milestones: state.plans.reduce(function (n, p) { return n + p.milestones.length; }, 0)
     };
   }
@@ -768,7 +1138,7 @@ var Store = (function () {
   /* ---------- 示例数据 ---------- */
 
   function seed() {
-    snapshotSave('载入示例数据前');
+    if (KEY !== GUEST_KEY) throw new Error('请先退出云端账号，再试用本机示例数据');
     var s = defaults();
     var mon = U.startOfWeek(U.today());
     s.settings.semesterStart = U.fmtYMD(U.addDays(mon, -5 * 7)); // 今天 = 第 6 周
@@ -857,23 +1227,48 @@ var Store = (function () {
       })
     ];
 
-    replaceAll(s, 'seed');
+    replaceAll(s, 'seed', '载入示例数据前');
     return s;
   }
 
   function clearAll() {
-    snapshotSave('清空全部数据前');
     var s = defaults();
     s.settings.semesterStart = state.settings.semesterStart;
     s.settings.totalWeeks = state.settings.totalWeeks;
     s.periods = state.periods;
-    replaceAll(s, 'clear');
+    replaceAll(s, 'clear', '清空全部数据前');
   }
 
   return {
-    KEY: KEY,
+    get KEY() { return KEY; },
+    get workspaceVersion() { return workspaceVersion; },
+    workspaceStamp: workspaceStamp,
+    assertWorkspaceUnchanged: assertWorkspaceUnchanged,
+    cloudData: cloudData,
+    cloudScope: cloudScope,
+    hasCloudExtras: hasCloudExtras,
+    importGuestCloudExtras: importGuestCloudExtras,
+    clearCloudCache: clearCloudCache,
+    hasLocalOnlyData: hasLocalOnlyData,
+    hasData: hasData,
+    cloudSignature: cloudSignature,
+    cloudBase: cloudBase,
+    useCloudAccount: useCloudAccount,
+    recordCloudRevision: recordCloudRevision,
+    applyCloudData: applyCloudData,
     PALETTE: PALETTE,
     GRADE_LEVELS: GRADE_LEVELS,
+    LEDGER_CATEGORIES: LEDGER_CATEGORIES,
+    ledgerDate: ledgerDate,
+    moneyCents: moneyCents,
+    ledger: ledger,
+    ledgerById: ledgerById,
+    normLedgerEntry: normLedgerEntry,
+    ledgerSyncState: ledgerSyncState,
+    commitLedgerSync: commitLedgerSync,
+    saveLedgerEntry: saveLedgerEntry,
+    importLedgerEntries: importLedgerEntries,
+    removeLedgerEntry: removeLedgerEntry,
     defaults: defaults,
     normalize: normalize,
     load: load,
@@ -884,6 +1279,7 @@ var Store = (function () {
     snapshotSave: snapshotSave,
     snapshotInfo: snapshotInfo,
     snapshotRestore: snapshotRestore,
+    withRecovery: withRecovery,
     markBackedUp: markBackedUp,
     backupReminder: backupReminder,
     snoozeBackup: snoozeBackup,
@@ -914,6 +1310,8 @@ var Store = (function () {
     activeCourses: activeCourses,
     findConflicts: findConflicts,
     exportText: exportText,
+    backupData: backupData,
+    isCourseFile: isCourseFile,
     importText: importText,
     stats: stats,
     seed: seed,

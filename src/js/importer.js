@@ -1690,7 +1690,7 @@ var Importer = (function () {
    * 默认勾上（用户要的就是一起应用），但把"会改成什么"一条条列出来 ——
    * 免得出现"我的作息怎么被换了"这种事故。
    */
-  function applyRowHTML(apply) {
+  function applyRowHTML(apply, checked) {
     var st = Store.settings();
     var bits = [];
     if (apply.semesterStart && apply.semesterStart !== st.semesterStart) {
@@ -1702,13 +1702,15 @@ var Importer = (function () {
     if (apply.periods) {
       bits.push('作息换成文件里的 ' + apply.periods.length + ' 节（第一节 ' + apply.periods[0].start + '）');
     }
-    return '<label class="imp__apply"><input type="checkbox" data-apply checked>' +
+    return '<label class="imp__apply"><input type="checkbox" data-apply' + (checked ? ' checked' : '') + '>' +
       '<span>同时应用文件里的 <b>学期 / 总周数 / 作息</b>' +
       '<span class="dim">' + (bits.length ? '：' + U.esc(bits.join('；')) : '（和现在一致）') +
       '</span></span></label>';
   }
 
   function openPreview(result) {
+    var workspace = Store.workspaceVersion;
+    var appendOnly = result.meta && result.meta.source === 'datafile';
     var state = {
       list: result.courses.slice(),
       sel: result.courses.map(function () { return true; }),
@@ -1725,11 +1727,12 @@ var Importer = (function () {
         '<div class="imp__meta">' + metaText + '</div>' +
         (result.warnings.length ? '<div class="notice notice--warn">' +
           result.warnings.map(U.esc).join('<br>') + '</div>' : '') +
-        (result.apply ? applyRowHTML(result.apply) : '') +
+        (appendOnly ? '<p class="dim">本次只追加课程。勾选下方选项可一并应用文件中的学期和作息。</p>' : '') +
+        (result.apply ? applyRowHTML(result.apply, !appendOnly) : '') +
         '<div class="imp__toolbar">' +
         '<div class="segmented">' +
         '<button type="button" class="segmented__btn is-on" data-mode="append">追加到现有课表</button>' +
-        '<button type="button" class="segmented__btn" data-mode="replace">覆盖现有课表</button>' +
+        (appendOnly ? '' : '<button type="button" class="segmented__btn" data-mode="replace">覆盖现有课表</button>') +
         '</div>' +
         '<div class="imp__toolbar-right">' +
         '<button type="button" class="btn btn--ghost btn--sm" data-all="1">全选</button>' +
@@ -1743,24 +1746,31 @@ var Importer = (function () {
           label: '返回重新粘贴', className: 'btn--ghost', close: false,
           onClick: function () {
             modal.close();
-            setTimeout(function () { openWizard(result.rawText, result.rawHtml); }, 220);
+            setTimeout(function () {
+              if (workspace === Store.workspaceVersion) openWizard(result.rawText, result.rawHtml);
+            }, 220);
             return false;
           }
         },
-        {
+        appendOnly ? null : {
           label: '覆盖导入', className: 'btn--danger-ghost', close: false,
           onClick: function () {
             var chosen = pick();
             if (!chosen.length) { Toast.show('至少选一门课', 'warn'); return false; }
+            var confirmation = Store.workspaceStamp();
+            var apply = pickApply();
             Modal.confirm({
               title: '覆盖现有课表',
               message: '将删除现有 ' + Store.get().courses.length + ' 门课程，导入 ' + chosen.length + ' 门。',
-              detail: '建议先「导出备份」。此操作不可撤销。',
+              detail: '操作前会保存本机恢复点。若课表已开启云同步，覆盖结果也会同步到同账号的其他设备。',
               okText: '覆盖导入', danger: true
             }).then(function (ok) {
-              if (!ok) return;
-              commit(chosen, 'replace', pickApply());
-              modal.close();
+              if (!ok || workspace !== Store.workspaceVersion) return;
+              try {
+                Store.assertWorkspaceUnchanged(confirmation);
+                commit(chosen, 'replace', apply);
+                modal.close();
+              } catch (error) { Toast.show(error.message, 'error', 5000); }
             });
             return false;
           }
@@ -1770,8 +1780,10 @@ var Importer = (function () {
           onClick: function () {
             var chosen = pick();
             if (!chosen.length) { Toast.show('至少选一门课', 'warn'); return false; }
-            commit(chosen, 'append', pickApply());
-            modal.close();
+            try {
+              commit(chosen, 'append', pickApply());
+              modal.close();
+            } catch (error) { Toast.show(error.message, 'error', 5000); }
             return false;
           }
         }
@@ -1875,7 +1887,7 @@ var Importer = (function () {
   function commit(list, mode, apply) {
     var maxWeek = list.reduce(function (n, c) { return Math.max(n, c.maxWeek || 0); }, 0);
     var added = list.length;
-    Store.update(function (st) {
+    function updateCourses(st) {
       if (mode === 'replace') st.courses = [];
       list.forEach(function (c) {
         var rec = {
@@ -1895,7 +1907,10 @@ var Importer = (function () {
         if (apply.totalWeeks) st.settings.totalWeeks = U.clamp(apply.totalWeeks, 1, 30);
         if (apply.periods) st.periods = Store.normalize({ periods: apply.periods }).periods;
       }
-    }, 'courses:import');
+    }
+    if (mode === 'replace') {
+      Store.withRecovery('覆盖导入课表前', function () { Store.update(updateCourses, 'courses:import'); });
+    } else Store.update(updateCourses, 'courses:import');
     var extra = apply ? '，学期/作息也一起应用了' : '';
     Toast.show((mode === 'replace' ? '已覆盖导入 ' : '已追加 ') + added + ' 门课程' + extra, 'ok', 3200);
     if (typeof App !== 'undefined' && App.go) App.go('schedule');
@@ -2124,6 +2139,7 @@ var Importer = (function () {
    * @param {string} prefillHtml
    */
   function openWizard(prefill, prefillHtml) {
+    var workspace = Store.workspaceVersion;
     var htmlPaste = prefillHtml || null;
 
     var modal = Modal.open({
@@ -2196,6 +2212,7 @@ var Importer = (function () {
 
     /** 解析当前内容并跳到预览（主按钮和「读取剪贴板」共用） */
     function parseAndPreview() {
+      if (!modal.active()) return false;
       var text = ta.value;
       if (!text.trim() && !htmlPaste) { Toast.show('先粘贴或选择一个文件', 'warn'); return false; }
       var result;
@@ -2206,9 +2223,16 @@ var Importer = (function () {
         Toast.show('解析出错：' + err.message, 'error', 4000);
         return false;
       }
-      modal.close();
-      setTimeout(function () { openPreview(result); }, 200);
+      showPreview(result);
       return false;
+    }
+
+    function showPreview(result) {
+      if (!modal.active()) return;
+      modal.close();
+      setTimeout(function () {
+        if (workspace === Store.workspaceVersion) openPreview(result);
+      }, 200);
     }
 
     /**
@@ -2340,6 +2364,7 @@ var Importer = (function () {
 
     function aiStart() {
       aiStatus().then(function (s) {
+        if (!modal.active()) return;
         if (!s.configured) {
           aiHint.textContent = '还没配置：填一次接口地址 + 模型 + Key 就能用（只存在本机）';
           aiConfigDialog(s, function () { aiInput.click(); });
@@ -2368,6 +2393,7 @@ var Importer = (function () {
         aiBtn.disabled = true;
         aiHint.innerHTML = '<b>AI 正在看图…</b> 大图可能要十几秒';
         aiUpload(f).then(function (j) {
+          if (!modal.active()) return;
           aiBtn.disabled = false;
           if (!j || !j.ok) {
             if (j && j.need_config) { aiHint.textContent = '还没配置 AI'; aiConfigDialog(s, function () { aiInput.click(); }); return; }
@@ -2377,9 +2403,9 @@ var Importer = (function () {
           }
           var parsed = parseAiAnswer(j.text);
           parsed.meta = { source: 'ai', model: j.model };
-          modal.close();
-          setTimeout(function () { openPreview(parsed); }, 200);
+          showPreview(parsed);
         }, function (err) {
+          if (!modal.active()) return;
           aiBtn.disabled = false;
           aiHint.textContent = '';
           Toast.show('AI 识图失败：' + err.message, 'error', 5000);
@@ -2394,13 +2420,14 @@ var Importer = (function () {
       ocrBtn.disabled = true;
       ocrHint.innerHTML = '<b>识别中…</b> 正在跑 OCR，大约 5~15 秒（图片越大越久）';
       ocrUpload(f).then(function (j) {
+        if (!modal.active()) return;
         var res = parseInput(j.html, j.html);
         res.meta.engine = j.engine;
         res.meta.source = 'ocr';
         (j.warnings || []).forEach(function (w) { res.warnings.push(w); });
-        modal.close();
-        setTimeout(function () { openPreview(res); }, 200);
+        showPreview(res);
       }).catch(function (err) {
+        if (!modal.active()) return;
         ocrBtn.disabled = false;
         ocrHint.textContent = '';
         Toast.show('识别失败：' + err.message, 'error', 5000);
@@ -2459,6 +2486,7 @@ var Importer = (function () {
       btn.disabled = true;
       hint.textContent = '正在读取剪贴板…';
       readClipboard().then(function (r) {
+        if (!modal.active()) return;
         btn.disabled = false;
         if (r.html && /<table/i.test(r.html)) {
           htmlPaste = r.html;
@@ -2474,6 +2502,7 @@ var Importer = (function () {
         }
         parseAndPreview();          // 直接进预览，不用再点一次
       }).catch(function () {
+        if (!modal.active()) return;
         btn.disabled = false;
         ta.focus();
         hint.innerHTML = '读不到剪贴板（浏览器没给权限，或你在用不支持的浏览器）。' +
@@ -2489,33 +2518,12 @@ var Importer = (function () {
       if (!f) return;
       var reader = new FileReader();
       reader.onload = function () {
+        if (!modal.active()) return;
         var content = String(reader.result);
-        /* 同学发来的「课表文件」和备份都是 JSON —— 那不是课表文本，要按数据导入处理。
-           以前这里会把 JSON 塞进文本框，然后解析成一堆乱课，用户完全不知道错在哪。 */
-        var j = null;
-        if (/\.json$/i.test(f.name) || /^\s*\{/.test(content)) {
-          try { j = JSON.parse(content); } catch (err) { j = null; }
-        }
-        if (j && (j.courses || j.timemate === 'coursefile')) {
-          var n = (j.courses || []).length;
-          var isCourseFile = j.timemate === 'coursefile';
-          modal.close();
-          Modal.confirm({
-            title: isCourseFile ? '导入同学的课表文件' : '导入备份',
-            okText: '导入',
-            html: (isCourseFile
-              ? '<p>这是别人整理的<b>课表文件</b>：' + n + ' 门课' +
-                (j.name ? '（' + U.esc(String(j.name)) + '）' : '') + '。</p>'
-              : '<p>这是<b>备份文件</b>：' + n + ' 门课、' + ((j.tasks || []).length) + ' 个任务。</p>') +
-              '<p class="dim">导入会<b>覆盖</b>你现在的课表和任务。' +
-              '如果你已经有数据，建议先「导出备份」留一份。</p>',
-            onOk: function () {
-              Store.importText(content);
-              App.render();
-              Toast.show('已导入 ' + Store.get().courses.length + ' 门课', 'ok', 4000);
-            }
-          });
-          return;
+        if (/\.json$/i.test(f.name) || asJson(content)) {
+          var result = parseInput(content);
+          if (result.meta.source !== 'datafile') { Toast.show('文件里没有可识别的课程。整份备份请在设置里恢复。', 'warn', 5000); return; }
+          showPreview(result); return;
         }
         if (/<table/i.test(content)) { htmlPaste = content; ta.value = stripTagsSync(content).slice(0, 20000); }
         else { ta.value = content; htmlPaste = null; }

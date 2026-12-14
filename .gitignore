@@ -76,3 +76,6 @@ logs/
 
 ai.json
 ocr/ai.json
+
+# Cloudflare Wrangler 本机缓存（含登录账号邮箱）
+.wrangler/

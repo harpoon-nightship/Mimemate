@@ -805,9 +805,11 @@ if (fs.existsSync(manPath)) {
       const netUrls = (distIndex.match(/https?:\/\/(?!127\.0\.0\.1|localhost|www\.w3\.org)[^\s"'<>)]+/g) || [])
         .filter(function (u) {
           return !/^https?:\/\/timemate-nightship\.top/.test(u) &&
-                 !/^https?:\/\/gitee\.com\/Nightship\/timemate/.test(u);   // 自己的仓库，反馈入口
+                 !/^https?:\/\/gitee\.com\/Nightship\/timemate/.test(u) &&  // 自己的仓库，反馈入口
+                 u !== 'http://jwxt.gdufe.edu.cn' && u !== 'http://jwxt.gdufe.edu.cn/jsxsd' &&
+                 u !== 'https://imy.gdufe.edu.cn/'; // 用户指定教务入口、广财融合门户及配对来源
         });
-      ok('除了自己的站点，没有别的外部地址', netUrls.length === 0, netUrls.slice(0, 3).join(' | '));
+      ok('外部地址仅包含自己的站点和指定教务入口', netUrls.length === 0, netUrls.slice(0, 3).join(' | '));
   const swJs = fs.readFileSync(path.join(distDir, 'sw.js'), 'utf8');
   ok('sw.js 有 install 与 fetch 事件', /addEventListener\('install'/.test(swJs) && /addEventListener\('fetch'/.test(swJs));
 }
@@ -1862,7 +1864,11 @@ ok('本月天数在 28~31 之间', cal.daysInMonth >= 28 && cal.daysInMonth <= 3
 eq('有且只有一天是"今天"', cal.cells.filter((c) => c.isToday).length, 1);
 ok('第一格落在周一', (U.parseDateTime(cal.cells[0].date).getDay() + 6) % 7 === 0, cal.cells[0].date);
 ok('今天那格在日历里且有记录', cal.cells.some((c) => c.date === Review.keyOf(rBase) && c.has));
-ok('本月写过的天数 ≥ 14', cal.written >= 14, String(cal.written));
+/* 这个夹具是"从今天往回连写 40 天"，落在**本月**的天数就等于今天是几号（上限 40）。
+   以前写死"≥ 14"，于是每个月的 1–13 号跑测试都会红 —— 是测试的假设错了，不是代码错。 */
+const expInMonth = Math.min(U.today().getDate(), 40);
+ok('本月写过的天数 = 本月已过的天数', cal.written === expInMonth,
+  'got ' + cal.written + ', want ' + expInMonth);
 eq('平均推进感 = 4', cal.avg, 4);
 ok('未来的日子被标出来', cal.cells.some((c) => c.future));
 ok('补位的跨月格子被标成非本月', cal.cells.some((c) => !c.inMonth));
@@ -2269,6 +2275,12 @@ eq('跨年', U.compareVersion('2027.01.01+1', '2026.12.31+99'), 1);
 eq('认不出来的版本号 → 0（不下结论，别误报有新版）', U.compareVersion('abc', '2026.10.17+138'), 0);
 eq('缺 +提交数 → 0', U.compareVersion('2026.10.17', '2026.10.17+1'), 0);
 eq('空值不崩', U.compareVersion(null, undefined), 0);
+const localRelease = {version:'2026.10.17+138',builtAt:1760000000000};
+eq('同版本能识别稍晚的构建', U.compareRelease({...localRelease,builtAt:localRelease.builtAt+1}, localRelease), 1);
+eq('同版本不会提示换成较早的构建', U.compareRelease({...localRelease,builtAt:localRelease.builtAt-1}, localRelease), -1);
+eq('不同版本先比较版本号', U.compareRelease({version:'2026.10.18+138',builtAt:localRelease.builtAt-1}, localRelease), 1);
+eq('旧清单没有构建时间时兼容同版本', U.compareRelease({version:localRelease.version}, localRelease), 0);
+eq('忽略类型错误的构建时间', U.compareRelease({...localRelease,builtAt:'1760000000001'}, localRelease), 0);
 const pv = U.parseVersion('2026.10.17+138');
 eq('parseVersion 拆出年月日和提交数', [pv.y, pv.m, pv.d, pv.n], [2026, 10, 17, 138]);
 
@@ -2452,6 +2464,90 @@ eq('spacedStep 负数归零',
   Store.normalize({ tasks: [{ repeat: 'spaced', spacedStep: -3 }] }).tasks[0].spacedStep, 0);
 
 /* ====================================================================== */
+section('49. 扩展云同步的数据范围和收取');
+const cloudFixture = Store.normalize({
+  settings: { targetAvg: 93, studentName: '本机昵称', theme: 'dark', notify: { enabled: true } },
+  events: [{ id: 'fixture-event', title: '测试活动' }],
+  plans: [{ id: 'fixture-plan', title: '测试规划' }],
+  goals: [{ id: 'fixture-goal', courseName: '测试课程' }],
+  grades: [{ id: 'fixture-grade', name: '测试成绩', score: 92, at: 1 }],
+  ledger: [{ id: 'fixture-ledger', type: 'expense', amountCents: 100, date: '2026-11-19', at: 1 }],
+  reviews: { '2026-11-19': { did: '测试总结' } }
+});
+Store.useCloudAccount('fixture-source');
+Store.replaceAll(cloudFixture, 'clear');
+const scheduleSnapshot = Store.cloudData();
+const workspaceSnapshot = Store.cloudData('workspace-v2');
+eq('旧账号仍然只生成课表及待办存档', scheduleSnapshot.scope, 'schedule-tasks-v1');
+ok('课表存档不包含扩展资料', !Object.hasOwn(scheduleSnapshot, 'extras'));
+ok('扩展存档不包含设备显示、通知设置或账目同步凭据', !/studentName|notify|theme|ledgerSync/.test(JSON.stringify(workspaceSnapshot)));
+Store.useCloudAccount('fixture-destination');
+Store.update(function (state) { state.settings.theme = 'light'; }, 'fixture');
+Store.applyCloudData(workspaceSnapshot, 5, false);
+eq('收取后六类资料和目标均分完整保留', Store.cloudData().extras, workspaceSnapshot.extras);
+eq('收取后保留当前设备主题', Store.settings().theme, 'light');
+Store.load();
+eq('刷新后仍用扩展范围和同一云端版本', [Store.cloudScope(), Store.cloudBase().revision], ['workspace-v2', 5]);
+eq('刷新后扩展内容没有产生额外的待同步变更', Store.cloudSignature(Store.cloudData()), Store.cloudBase().signature);
+Store.useCloudAccount(null);
+
+section('50. 恢复点写入失败时保护现有数据');
+Store.clearAll();
+Store.update(function (state) { state.tasks.push({ id: 'recover-old', title: '以前的待办' }); });
+Store.snapshotSave('已有恢复点');
+Store.update(function (state) { state.tasks.push({ id: 'recover-now', title: '当前的待办' }); });
+const currentKey = Store.KEY;
+const recoveryKey = currentKey + '.snapshot';
+const previousRecovery = localStorage.getItem(recoveryKey);
+const currentData = localStorage.getItem(currentKey);
+var malformedBackupBlocked = false;
+try { Store.importText(JSON.stringify({ settings: {}, tasks: 'malformed' })); }
+catch (error) { malformedBackupBlocked = error.message.includes('格式无效'); }
+ok('格式损坏的备份不能覆盖当前数据', malformedBackupBlocked);
+eq('拒绝损坏备份后数据与恢复点均未变化', [
+  localStorage.getItem(currentKey), localStorage.getItem(recoveryKey)
+], [currentData, previousRecovery]);
+const setItemBeforeQuota = localStorage.setItem;
+localStorage.setItem = function (key, value) {
+  if (key === recoveryKey) throw new Error('Fixture storage quota');
+  return setItemBeforeQuota(key, value);
+};
+try {
+  [
+    ['清空', Store.clearAll],
+    ['载入示例', Store.seed],
+    ['恢复已有快照', Store.snapshotRestore],
+    ['覆盖导入', function () { Store.replaceAll({ tasks: [] }, 'import'); }]
+  ].forEach(function (fixture) {
+    var reason;
+    try { fixture[1](); } catch (error) { reason = error.message; }
+    ok(fixture[0] + '遇到恢复点配额故障时停止', reason && reason.includes('无法保存本机恢复点'));
+    eq(fixture[0] + '失败后保留当前数据和原恢复点', [
+      localStorage.getItem(currentKey), localStorage.getItem(recoveryKey)
+    ], [currentData, previousRecovery]);
+  });
+} finally {
+  localStorage.setItem = setItemBeforeQuota;
+}
+localStorage.setItem = function (key, value) {
+  if (key === currentKey) throw new Error('Fixture data write failure');
+  return setItemBeforeQuota(key, value);
+};
+try {
+  var restoreFailure;
+  try { Store.snapshotRestore(); } catch (error) { restoreFailure = error.message; }
+  ok('恢复时写入正文失败会报错', restoreFailure && restoreFailure.includes('修改未保存'));
+  eq('正文保存失败后撤回临时恢复点', localStorage.getItem(recoveryKey), previousRecovery);
+  ok('正文保存失败后当前工作区仍能看到待办', !!Store.taskById('recover-now'));
+} finally {
+  localStorage.setItem = setItemBeforeQuota;
+}
+Store.useCloudAccount('fixture-protected');
+var cloudSeedBlocked = false;
+try { Store.seed(); } catch (error) { cloudSeedBlocked = true; }
+ok('登录同步账号后禁止用示例覆盖资料', cloudSeedBlocked);
+Store.useCloudAccount(null);
+
 console.log('\n' + '='.repeat(52));
 console.log('通过 ' + pass + ' 项，失败 ' + fail + ' 项');
 if (fail) {

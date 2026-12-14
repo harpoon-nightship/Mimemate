@@ -3,39 +3,35 @@
 """
 部署前自检 + 打包
 
-做三件事：
-  1. 检查 dist/ 是不是真的能当 PWA 部署（manifest 字段、图标尺寸、离线注册、无外链）
-  2. 把要上传的文件复制到 上传用/，并附一份操作说明
-  3. 打成 上传用.zip —— 拖给 Cloudflare 的就是它
-
-为什么要自检：能不能"安装成 App"依赖一堆细节（manifest 字段、图标像素尺寸、
-Service Worker 是否注册）。这些错了浏览器**不会报错**，只是默默不给你安装入口，
-很难发现。所以做成脚本一次查清。
-
-为什么 zip 也要脚本化：这一步以前是手工"把 上传用/ 压成 上传用.zip"，
-最容易漏 —— 漏了就会把上一次的旧包拖上去，线上还是旧版本。
+检查 dist/ 里的静态 PWA 文件，只将允许的文件打入公开部署包。
+预置课表页面留在本地，公开包始终按文件清单从头生成。
 
 用法：
   python tools/make-deploy.py
+  python tools/make-deploy.py --cloud-config <项目配置.json>
+  python tools/make-deploy.py --cloud-config <项目配置.json> --cloud-worker
 """
+import argparse
+import base64
+import hashlib
 import json
 import os
 import re
+import runpy
 import shutil
 import struct
 import sys
+from tempfile import TemporaryDirectory
 import zipfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 DIST = os.path.join(ROOT, "dist")
-OUT = os.path.join(ROOT, "上传用")
-
-FILES = ["index.html", "manifest.webmanifest", "sw.js", "icon-192.png", "_headers", "version.json", "class", "icon-512.png"]
-
-# 可选目录：有就一起打包，没有也不算错。
-#   u/  = 专属页（build.py 由 个人页/<slug>.json 生成），给某个同学单独一个地址 /u/<slug>/
-OPTIONAL_DIRS = ["u"]
+ZIP_NAME = "TimeMate-公开部署版.zip"
+UPLOAD_ZIP_NAME = "上传用.zip"
+CLOUD_ZIP_NAME = "TimeMate-云同步验收包.zip"
+WORKER_ZIP_NAME = "TimeMate-同域云同步验收包.zip"
+FILES = ("index.html", "manifest.webmanifest", "sw.js", "icon-192.png", "icon-512.png", "_headers", "version.json")
 
 try:
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
@@ -67,18 +63,38 @@ def png_size(path):
     return (w, h)
 
 
-def main():
+def worker_content_security_policy(html):
+    # build.py emits plain inline script elements in the single-file app.
+    blocks = re.findall(r"<script>(.*?)</script>", html.replace("\r\n", "\n").replace("\r", "\n"), re.S)
+    hashes = [
+        "'sha256-" + base64.b64encode(hashlib.sha256(block.encode("utf-8")).digest()).decode("ascii") + "'"
+        for block in blocks
+    ]
+    return "; ".join((
+        "default-src 'none'",
+        "script-src " + (" ".join(hashes) if hashes else "'none'"),
+        "style-src 'self' 'unsafe-inline'",
+        "img-src 'self' data: blob:",
+        "worker-src 'self'",
+        "manifest-src 'self'",
+        "connect-src 'self' https://timemate-nightship.top http://127.0.0.1:*",
+        "base-uri 'none'",
+        "form-action 'self'",
+        "frame-ancestors 'none'",
+    ))
+
+
+def main(dist=None, cloud=None, cloud_worker=False):
+    dist = DIST if dist is None else dist
     print("")
     print("TimeMate 部署自检")
     print("  ---------------------------------------------")
 
     # ---------- 1. 文件齐全 ----------
     print("\n[1/4] 文件齐全")
-    for name in FILES + OPTIONAL_DIRS:
-        p = os.path.join(DIST, name)
-        if name in OPTIONAL_DIRS and not os.path.exists(p):
-            continue      # 可选目录：没有专属页也很正常
-        check(os.path.exists(p), "%s 存在" % name)
+    for name in FILES:
+        p = os.path.join(dist, name)
+        check(os.path.isfile(p) and not os.path.islink(p), "%s 是普通文件" % name)
     if bad:
         print("\n  缺少文件就先跑一次：python build.py")
         return 1
@@ -86,7 +102,8 @@ def main():
     # ---------- 2. manifest ----------
     print("\n[2/4] manifest（决定能不能装成 App）")
     try:
-        man = json.load(open(os.path.join(DIST, "manifest.webmanifest"), encoding="utf-8"))
+        with open(os.path.join(dist, "manifest.webmanifest"), encoding="utf-8") as manifest:
+            man = json.load(manifest)
     except Exception as e:
         check(False, "manifest 是合法 JSON", str(e))
         return 1
@@ -103,7 +120,7 @@ def main():
     icons = man.get("icons") or []
     sizes = set()
     for ic in icons:
-        p = os.path.join(DIST, ic.get("src", ""))
+        p = os.path.join(dist, ic.get("src", ""))
         if not check(os.path.isfile(p), "图标文件存在：%s" % ic.get("src")):
             continue
         real = png_size(p)
@@ -116,7 +133,21 @@ def main():
 
     # ---------- 3. index.html ----------
     print("\n[3/4] index.html")
-    html = open(os.path.join(DIST, "index.html"), encoding="utf-8").read()
+    with open(os.path.join(dist, "index.html"), encoding="utf-8", newline="") as homepage:
+        html = homepage.read()
+    if cloud_worker:
+        csp_header = "  Content-Security-Policy: " + worker_content_security_policy(html)
+        # Cloudflare rejects _headers lines over 2,000 characters.
+        check(len(csp_header) <= 2000 and "'sha256-" in csp_header, "Worker 首页的脚本限制符合响应头长度限制")
+    check(not re.search(r"\bwindow\s*\.\s*__TM_SEED\s*=(?!=)", html),
+          "首页没有嵌入预置课表")
+    credential = re.compile(
+        r"sb_(?:secret|publishable)_[A-Za-z0-9_-]{16,}"
+        r"|-----BEGIN [A-Z ]*PRIVATE KEY-----"
+        r"|eyJ[A-Za-z0-9_-]{25,}\.[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{20,}"
+    )
+    allowed_keys = [cloud["publishableKey"]] if cloud and not cloud_worker else []
+    check(credential.findall(html) == allowed_keys, "首页密钥仅限本次配置允许的 Publishable key")
     check('rel="manifest"' in html, "页面里引用了 manifest")
     check("serviceWorker.register" in html, "页面里注册了 Service Worker（离线 + 可安装的前提）")
     check("<title>" in html, "有标题")
@@ -138,16 +169,21 @@ def main():
     check(not tracker_kw, "没有统计 / 广告 / CDN 脚本", " | ".join(tracker_kw[:3]))
 
     urls = set(re.findall(r"https?://[^\s\"'<>)]+", html))
+    allowed_urls = {"http://jwxt.gdufe.edu.cn", "https://imy.gdufe.edu.cn/"}
+    if cloud:
+        allowed_urls.add(cloud["url"])
     external = [u for u in urls
                 if "127.0.0.1" not in u and "localhost" not in u
                 and "w3.org" not in u and OWN not in u
-                and "gitee.com/Nightship/timemate" not in u]   # 自己的仓库（反馈入口）
-    check(not external, "除了自己的站点，没有别的外部地址", ", ".join(sorted(external)[:3]))
+                and "gitee.com/Nightship/timemate" not in u
+                and u not in allowed_urls]
+    check(not external, "外部地址仅包含自己的站点和指定教务入口", ", ".join(sorted(external)[:3]))
     check("timemate.state.v1" in html, "数据存储逻辑在里面（确认是完整构建）")
 
     # ---------- 4. Service Worker ----------
     print("\n[4/4] Service Worker")
-    sw = open(os.path.join(DIST, "sw.js"), encoding="utf-8").read()
+    with open(os.path.join(dist, "sw.js"), encoding="utf-8") as worker:
+        sw = worker.read()
     check("addEventListener('install'" in sw, "有 install 事件（预缓存）")
     check("addEventListener('fetch'" in sw, "有 fetch 事件（可安装条件之一）")
     check("caches.open" in sw, "用了 Cache Storage")
@@ -159,106 +195,104 @@ def main():
         for b in bad:
             print("    - " + b)
         return 1
-    print("  全部通过（%d 项）✓ 可以上传" % ok_count)
+    # Write a new archive beside the destination so validation can fail without
+    # deleting the previous artifact or reading anything from the old upload folder.
+    output_name = WORKER_ZIP_NAME if cloud_worker else CLOUD_ZIP_NAME if cloud else ZIP_NAME
+    asset_root = "public/" if cloud_worker else ""
+    expected_names = tuple(asset_root + name for name in FILES)
+    with TemporaryDirectory(prefix="timemate-deploy-", dir=ROOT) as temp:
+        staging_zip = os.path.join(temp, output_name)
+        with zipfile.ZipFile(staging_zip, "w", zipfile.ZIP_DEFLATED) as archive:
+            for name in FILES:
+                path = os.path.join(dist, name)
+                if cloud_worker and name == "_headers":
+                    with open(path, encoding="utf-8") as base_headers:
+                        headers = base_headers.read().rstrip() + "\n"
+                    for page in ("/", "/index.html"):
+                        headers += "\n" + page + "\n" + csp_header + "\n"
+                    archive.writestr(asset_root + name, headers)
+                else:
+                    archive.write(path, asset_root + name)
+            if cloud_worker:
+                archive.write(os.path.join(ROOT, "cloudflare", "timemate-worker.mjs"), "worker.mjs")
+                archive.writestr("wrangler.json", json.dumps({
+                    "name": "timemate-cloud-preview",
+                    "main": "worker.mjs",
+                    "compatibility_date": "2026-11-18",
+                    "assets": {
+                        "directory": "./public",
+                        "binding": "ASSETS",
+                        "run_worker_first": ["/api/timemate-cloud/*"]
+                    },
+                    "vars": {
+                        "SUPABASE_URL": cloud["url"],
+                        "SUPABASE_PUBLISHABLE_KEY": cloud["publishableKey"]
+                    }
+                }, indent=2) + "\n")
+                expected_names += ("worker.mjs", "wrangler.json")
+        with zipfile.ZipFile(staging_zip) as archive:
+            if tuple(archive.namelist()) != expected_names or archive.testzip() is not None:
+                print("  压缩包完整性检查失败")
+                return 1
+            if archive.read(asset_root + "index.html") != html.encode("utf-8"):
+                print("  首页在打包过程中变化，请重新构建")
+                return 1
+        if not cloud:
+            alias = os.path.join(temp, UPLOAD_ZIP_NAME)
+            shutil.copyfile(staging_zip, alias)
+            os.replace(alias, os.path.join(ROOT, UPLOAD_ZIP_NAME))
+        os.replace(staging_zip, os.path.join(ROOT, output_name))
 
-    # ---------- 打包 ----------
-    if os.path.isdir(OUT):
-        shutil.rmtree(OUT)
-    os.makedirs(OUT)
-    total = 0
-    for name in FILES + OPTIONAL_DIRS:
-        src = os.path.join(DIST, name)
-        if name in OPTIONAL_DIRS and not os.path.exists(src):
-            continue
-        dst = os.path.join(OUT, name)
-        if os.path.isdir(src):
-            if os.path.isdir(dst):
-                shutil.rmtree(dst)
-            shutil.copytree(src, dst)
-            # class/ 这种目录也要算进总大小，否则说明里写的 KB 是错的
-            for dp, _dns, fns in os.walk(dst):
-                for fn in fns:
-                    total += os.path.getsize(os.path.join(dp, fn))
-            continue
-        shutil.copy2(src, dst)
-        total += os.path.getsize(src)
-
-    # 专属页清单（只用于说明文字）
-    uds = []
-    _up = os.path.join(DIST, "u")
-    if os.path.isdir(_up):
-        uds = sorted(d for d in os.listdir(_up) if os.path.isdir(os.path.join(_up, d)))
-
-    readme = """TimeMate 部署包
-================
-
-这个文件夹里的 {n} 项就是全部要上传的东西（共 {kb} KB）：
-
-  index.html              应用本体
-  manifest.webmanifest    名字/图标/独立窗口（安装成 App 靠它）
-  sw.js                   Service Worker（离线可用 + 可安装）
-  icon-192.png            图标
-  icon-512.png            图标
-  _headers                manifest 的 MIME 修正 + 关缓存（少了这条手机上装不了 App）
-  version.json            「检查更新」要读它
-  class/                  内置课表版：同学点开 /class/ 就有课表，零导入
-{u_line}
-同级目录下的 上传用.zip 就是这一整套，拖给托管平台即可。
-
-不要上传整个项目，也不要上传 ocr/vendor（那是 250 MB 的 Python 依赖，托管平台用不上）。
-
-怎么传
-------
-挑一个平台，把 zip 拖进去（首页必须是 index.html）：
-
-  1. Cloudflare Workers/Pages  免费；要绑自己的域名，国内才访问得了
-                               （默认的 *.workers.dev 在国内被 DNS 污染，打不开 ✗）
-  2. 腾讯云 EdgeOne Pages      国内厂商的同类服务，速度快，需实名
-  3. 学校/实验室服务器          丢进 web 目录即可
-  4. 直接发文件                零成本、立刻可用，只是手机上不能"添加到主屏幕"
-
-  注意：Gitee Pages 已经停服（2026-10-07 实测），那条路走不通了。
-
-传完用手机打开网址，今日页顶部会出现「可以把 TimeMate 装到桌面」，点安装即可。
-
-四个注意点
-----------
-1. 数据按网址隔离：挂上去是一套新数据。要把现有课表搬过去，先在旧地址
-   「设置 → 导出备份」，再到新网址「设置 → 从文件导入」。
-2. 截图识别靠电脑上的本地服务，手机上用不了（用「粘贴教务系统的课表」导入即可）。
-3. 网址公开，谁都能打开；但你的课表/任务只存在你自己浏览器里，别人看不到。
-4. 以后改了代码：重新跑 python build.py，再把这个文件夹里的文件重传一次。
-   刷新即见新版（Service Worker 对页面用的是"网络优先"）。
-
-详见 docs/部署到网上.md
-""".format(n=len(FILES), kb=round(total / 1024),
-           u_line=("  u/<slug>/               专属页：某个人点开 /u/<slug>/ 就有他自己的课表" +
-                   "（" + str(len(uds)) + " 个）" if uds else ""))
-
-    with open(os.path.join(OUT, "上传说明.txt"), "w", encoding="utf-8") as f:
-        f.write(readme)
-
-    # ---------- 打成 zip ----------
-    # 相对 上传用/ 存路径：这样拖上去 index.html 正好在站点根目录，
-    # 而不是多一层 "上传用/" 目录（那会让首页变成 /上传用/，站点直接白屏）。
-    zip_path = os.path.join(ROOT, "上传用.zip")
-    if os.path.isfile(zip_path):
-        os.remove(zip_path)
-    n_files = 0
-    with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED) as z:
-        for dirpath, _dirs, filenames in os.walk(OUT):
-            for fn in sorted(filenames):
-                full = os.path.join(dirpath, fn)
-                z.write(full, os.path.relpath(full, OUT).replace(os.sep, "/"))
-                n_files += 1
-
-    print("\n  已打包到：上传用/（%d 个文件，共 %.0f KB）" % (n_files, total / 1024))
-    print("  说明文件：上传用/上传说明.txt")
-    print("  要上传的：上传用.zip（%.0f KB）—— 直接拖给托管平台就行"
-          % (os.path.getsize(zip_path) / 1024))
-    print("")
+    print("  全部通过（%d 项）" % ok_count)
+    if cloud:
+        print("  云同步验收包：%s（%d 个文件）" % (output_name, len(expected_names)))
+    else:
+        print("  公开包：%s（%d 个文件），另存为 %s" % (UPLOAD_ZIP_NAME, len(FILES), ZIP_NAME))
+        print("  请上传新生成的压缩包。dist/ 或早期打包目录可能含预置课表。")
     return 0
 
 
+def build_cloud_package(config_file, cloud_worker=False):
+    try:
+        with open(config_file, encoding="utf-8-sig") as config:
+            cloud = json.load(config)
+    except (OSError, ValueError):
+        print("  无法读取云同步 JSON 配置")
+        return 1
+    if (not isinstance(cloud, dict) or set(cloud) != {"url", "publishableKey"}
+            or not isinstance(cloud["url"], str)
+            or not re.fullmatch(r"https://[a-z0-9-]+\.supabase\.co/?", cloud["url"])
+            or not isinstance(cloud["publishableKey"], str)
+            or not re.fullmatch(r"sb_publishable_[A-Za-z0-9_-]{16,}", cloud["publishableKey"])):
+        print("  云同步配置只能包含 Supabase 项目网址和 Publishable key")
+        return 1
+    cloud["url"] = cloud["url"].rstrip("/")
+    builder = runpy.run_path(os.path.join(ROOT, "build.py"))["main"]
+    # Build in a clean directory so real timetable presets and old output are absent.
+    with TemporaryDirectory(prefix="tmp-timemate-cloud-", dir=ROOT) as temp:
+        dist = os.path.join(temp, "dist")
+        builder.__globals__.update(ROOT=temp, DIST=dist)
+        builder()
+        for name in ("_headers", "icon-192.png", "icon-512.png"):
+            if not os.path.isfile(os.path.join(dist, name)):
+                shutil.copy2(os.path.join(DIST, name), dist)
+        homepage = os.path.join(dist, "index.html")
+        html = builder.__globals__["read"](homepage)
+        marker = "<!-- CloudDemoConfig -->"
+        if html.count(marker) != 1:
+            print("  找不到唯一的云同步配置位置")
+            return 1
+        config = json.dumps({"url": cloud["url"], "sameOrigin": True, "demo": False}
+                            if cloud_worker else dict(cloud, demo=False))
+        builder.__globals__["write"](homepage, html.replace(marker, f"<script>CloudConfig = {config};</script>"))
+        return main(dist, cloud, cloud_worker)
+
+
 if __name__ == "__main__":
-    sys.exit(main())
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--cloud-config", metavar="JSON")
+    parser.add_argument("--cloud-worker", action="store_true", help="生成 Cloudflare Worker 同域验收包")
+    args = parser.parse_args()
+    if args.cloud_worker and not args.cloud_config:
+        parser.error("--cloud-worker 需要 --cloud-config")
+    sys.exit(build_cloud_package(args.cloud_config, args.cloud_worker) if args.cloud_config else main())

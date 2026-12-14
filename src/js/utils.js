@@ -371,6 +371,16 @@ var U = (function () {
     return 0;
   }
 
+  var localRelease = { version: '__VERSION__', builtAt: Number('__BUILT_AT__') };
+
+  function compareRelease(a, b) {
+    var order = compareVersion(a.version, b.version);
+    if (order || a.version !== b.version) return order;
+    if (!Number.isSafeInteger(a.builtAt) || a.builtAt <= 0 ||
+        !Number.isSafeInteger(b.builtAt) || b.builtAt <= 0) return 0;
+    return Math.sign(a.builtAt - b.builtAt);
+  }
+
   return {
     DAY_NAMES: DAY_NAMES,
     DAY_SHORT: DAY_SHORT,
@@ -405,6 +415,8 @@ var U = (function () {
     swipeDir: swipeDir,
     onSwipe: onSwipe,
     parseVersion: parseVersion,
-    compareVersion: compareVersion
+    compareVersion: compareVersion,
+    localRelease: localRelease,
+    compareRelease: compareRelease
   };
 })();

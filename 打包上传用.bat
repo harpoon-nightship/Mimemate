@@ -3,8 +3,7 @@ rem ===================================================================
 rem  Package the files to upload, after checking they can actually be
 rem  installed as an app.
 rem
-rem  Produces: a folder whose name means "for upload" (see README),
-rem            holding index.html, manifest, sw.js, 2 icons + a note.
+rem  Produces: a fresh static release ZIP. Preset pages stay local.
 rem
 rem  Why a check first: "can this be installed as an app" depends on
 rem  details (manifest fields, icon pixel sizes, service-worker
@@ -27,7 +26,9 @@ powershell -NoProfile -ExecutionPolicy Bypass -Command ^
   "$cands += (Join-Path $env:LOCALAPPDATA 'Programs\Python\Python314\python.exe');" ^
   "$py = $null;" ^
   "foreach ($c in $cands) { if ((Test-Path $c) -and -not $py) { $py = $c } }" ^
-  "if (-not $py) { Write-Host '  Python not found. Install Python 3, or upload the files from dist\ by hand.' -ForegroundColor Red; exit 1 }" ^
+  "if (-not $py) { Write-Host '  Python not found. Install Python 3 before packaging.' -ForegroundColor Red; exit 1 }" ^
+  "& $py (Join-Path '%HERE%' 'build.py');" ^
+  "if ($LASTEXITCODE -ne 0) { Write-Host '  Build failed - do not upload yet.' -ForegroundColor Red; exit 1 }" ^
   "& $py (Join-Path '%HERE%' 'tools\make-deploy.py');" ^
   "if ($LASTEXITCODE -ne 0) { Write-Host '  Check failed - do not upload yet.' -ForegroundColor Yellow }"
 

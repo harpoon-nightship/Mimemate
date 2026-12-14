@@ -344,7 +344,7 @@ var Review = (function () {
       h += '<div class="revpage__sub">上了这些课</div><div class="revpage__tags">' +
         f.timeline.map(function (it) {
           return '<button type="button" class="revpage__tag" style="--c:' + it.course.color +
-            '" data-open-course="' + it.course.id + '">' + esc(it.course.name) + '</button>';
+            '" data-open-course="' + U.esc(it.course.id) + '">' + esc(it.course.name) + '</button>';
         }).join('') + '</div>';
     } else {
       h += '<div class="revpage__sub dim">那天没有课</div>';
@@ -353,7 +353,7 @@ var Review = (function () {
     if (f.doneList.length) {
       h += '<div class="revpage__sub">完成了这些</div><ul class="revpage__done">' +
         f.doneList.map(function (t) {
-          return '<li><button type="button" class="linklike" data-open-task="' + t.id + '">' +
+          return '<li><button type="button" class="linklike" data-open-task="' + U.esc(t.id) + '">' +
             esc(t.title) + '</button></li>';
         }).join('') + '</ul>';
     } else {

@@ -128,3 +128,7 @@ Remove-Item ocr\samples\real_gdufe*, docs\preview\ocr-real-gdufe.png -Force
 - **依赖与模型**：全是 Apache-2.0 / MIT / BSD（还有一个 MPL-2.0 的 tqdm），**没有 GPL/AGPL**，不要求你开源，分发时保留它们自带的 LICENSE 即可。
 - **发布前**：把 `real_gdufe*`（含你姓名学号 + 校徽 + 强智界面）删掉，`ocr/vendor` 加进 `.gitignore`。
 - **教务系统**：工具本身没问题，别碰账号密码那条线。
+# 教务课表解析脚本（2026-11-18 接入）
+
+`src/js/gdufe-export.js` 来自队友提供的 Dida 压缩包内 `Assets/gdufe_export.js`，保留原脚本内容。收到的文件没有附带明确的许可证说明。本项目新增的适配层位于 `dida-bridge.js`、`timetable-handoff.js` 和 `school-import.js`。
+

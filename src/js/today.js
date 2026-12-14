@@ -19,11 +19,6 @@ var Today = (function () {
     return null;
   }
 
-  function openTasks() {
-    var now = new Date();
-    return Store.get().tasks.filter(function (t) { return !t.done; });
-  }
-
   /** 'HH:MM' → 那一天的 Date（活动用真实时间，不按节次） */
   function atTime(date, hhmm) {
     var hh = parseInt(String(hhmm).slice(0, 2), 10);
@@ -59,12 +54,8 @@ var Today = (function () {
     var br = Store.backupReminder();
     if (br) {
       h += '<div class="backupnudge" data-backup-nudge>' +
-        '<span>⚠ 你的 ' + br.courses + ' 门课' +
-        (br.tasks ? '、' + br.tasks + ' 个任务' : '') +
-        (br.plans ? '、' + br.plans + ' 个计划' : '') +
-        '只存在这台设备的浏览器里，' +
-        (br.never ? '<b>还没备份过</b>' : '已经 <b>' + br.days + ' 天</b>没备份了') +
-        '。清浏览器数据、换设备都会丢；手机上的浏览器也可能被系统自动清理。</span>' +
+        '<span>' + (br.never ? '还没有导出过备份' : '距上次导出备份已过 ' + br.days + ' 天') +
+        '。备份可用于换设备或清除浏览器数据后恢复。</span>' +
         '<span class="backupnudge__btns">' +
         '<button type="button" class="btn btn--primary btn--sm" data-backup-now>导出备份</button>' +
         '<button type="button" class="btn btn--ghost btn--sm" data-backup-later>稍后</button>' +
@@ -88,18 +79,21 @@ var Today = (function () {
         '</div>';
     }
 
+    var notices = h;
+    h = '';
+
     /* --- 顶部：日期 + 下一节课 --- */
     var nc = nextClass();
     var ncHTML = '';
     if (nc) {
       var cd = U.countdown(nc.range.start, now);
       var soon = nc.range.start - now <= 60 * 60 * 1000;
-      ncHTML = '<div class="nextclass' + (soon ? ' is-soon' : '') + '" data-open-course="' + nc.course.id + '" style="--c:' + nc.course.color + '">' +
-        '<div class="nextclass__label">' + (nc.today ? (now >= nc.range.start ? '正在上课' : '下一节课') : '下次课（' + U.DAY_NAMES[(nc.date.getDay() + 6) % 7] + '）') + '</div>' +
-        '<div class="nextclass__name">' + U.esc(nc.course.name) + '</div>' +
-        '<div class="nextclass__meta">' + U.fmtHM(nc.range.start) + ' - ' + U.fmtHM(nc.range.end) +
-        (nc.course.location ? ' · ' + U.esc(nc.course.location) : '') + '</div>' +
-        '<div class="nextclass__cd">' + (function () {
+      ncHTML = '<button type="button" class="nextclass' + (soon ? ' is-soon' : '') + '" data-open-course="' + U.esc(nc.course.id) + '" style="--c:' + nc.course.color + '">' +
+        '<span class="nextclass__label">' + (nc.today ? (now >= nc.range.start ? '正在上课' : '下一节课') : '下次课 · ' + U.fmtMD(nc.date) + ' ' + U.DAY_NAMES[(nc.date.getDay() + 6) % 7]) + '</span>' +
+        '<span class="nextclass__name">' + U.esc(nc.course.name) + '</span>' +
+        '<span class="nextclass__meta">' + U.fmtHM(nc.range.start) + ' – ' + U.fmtHM(nc.range.end) +
+        (nc.course.location ? ' · ' + U.esc(nc.course.location) : '') + '</span>' +
+        '<span class="nextclass__cd">' + (function () {
           if (now < nc.range.start) return cd.text;            // 还没上课：还剩多久上课
           /* 正在上课：说"已经上了多久 + 还有多久下课"。
              不能再显示相对上课时间的倒计时 —— 那个数已经是负数，
@@ -108,42 +102,51 @@ var Today = (function () {
           var left = nc.range.end - now;
           if (left > 0) return '进行中 · 已上 ' + done + ' · 还有 ' + U.humanDuration(left) + ' 下课';
           return '刚下课（' + U.fmtHM(nc.range.end) + ' 结束）';
-        })() + '</div>' +
-        '</div>';
+        })() + '</span>' +
+        '</button>';
     } else {
-      ncHTML = '<div class="nextclass nextclass--none"><div class="nextclass__name">近期没有排课</div>' +
-        '<div class="nextclass__meta">检查一下学期开始日期和课程周次是否正确</div></div>';
+      ncHTML = '<section class="nextclass nextclass--none"><h2 class="nextclass__name">近期没有排课</h2>' +
+        '<button type="button" class="btn btn--ghost btn--sm" data-goto="schedule">打开课表</button></section>';
     }
 
     h += '<div class="today__hero">' +
       '<div class="today__date"><b>' + today.getDate() + '</b>' +
       '<span>' + (today.getMonth() + 1) + '月 · ' + U.DAY_NAMES[(today.getDay() + 6) % 7] + '</span></div>' +
-      '<div class="today__intro"><h2>' + greeting() + '，' + U.esc(s.studentName || '同学') + '</h2>' +
-      '<p class="dim">第 ' + weekNo + ' 周 / 共 ' + s.totalWeeks + ' 周 · 今天 ' + classCount + ' 节课' +
-      (evItems.length ? ' + ' + evItems.length + ' 个活动' : '') + ' · ' +
-      counts.open + ' 项待办待完成' + (counts.overdue ? '，其中 ' + counts.overdue + ' 项已逾期' : '') + '</p></div>' +
+      '<div class="today__intro"><h2>' + greeting() + (s.studentName ? '，' + U.esc(s.studentName) : '') + '</h2>' +
+      '<p class="dim">今天 ' + classCount + ' 节课 · ' + evItems.length + ' 个活动</p></div>' +
       '</div>';
 
-    h += ncHTML;
-
-    if (counts.overdue) {
-      h += '<button type="button" class="alertbar" data-goto="tasks">⚠ 有 ' + counts.overdue +
-        ' 项任务已经逾期，点这里去处理</button>';
-    }
+    var upcoming = Tasks.sorted(Store.get().tasks.filter(function (t) {
+      return !t.done && U.parseDateTime(t.due);
+    })).slice(0, 3);
+    h += '<div class="today-focus">' + ncHTML +
+      '<section class="panel today-deadlines"><div class="panel__head"><h2>截止提醒</h2>' +
+      (counts.overdue ? '<span class="today-deadlines__late">' + counts.overdue + ' 项逾期</span>' : '') +
+      '<button type="button" class="btn btn--ghost btn--sm" data-goto="tasks">全部任务</button></div>';
+    h += upcoming.length ? '<ul class="ddllist">' + upcoming.map(function (t) {
+      var cd = U.countdown(t.due, now);
+      var c = Store.courseById(t.courseId);
+      return '<li><button type="button" class="ddl ddl--' + cd.level + '" data-open-task="' + U.esc(t.id) + '">' +
+        '<span class="ddl__bar" style="--c:' + (c ? c.color : '#8a94a6') + '"></span>' +
+        '<span class="ddl__main"><strong class="ddl__title">' + U.esc(t.title) + '</strong>' +
+        '<span class="ddl__meta dim">' + U.fmtDateTime(t.due) + (c ? ' · ' + U.esc(c.name) : '') + '</span></span>' +
+        '<span class="ddl__cd">' + cd.text.replace('还剩 ', '') + '</span></button></li>';
+    }).join('') + '</ul>' : '<p class="today-empty dim">没有带截止时间的未完成任务。</p>';
+    h += '</section></div>' + notices;
 
     /* --- 今日课程 --- */
-    h += '<section class="panel"><div class="panel__head"><h3>今天的安排</h3>' +
+    h += '<div class="today-agenda"><section class="panel" data-today-agenda><div class="panel__head"><h3>今天的安排</h3>' +
       '<span class="panel__actions">' +
       '<button type="button" class="btn btn--ghost btn--sm" data-new-event>+ 活动</button>' +
       '<button type="button" class="btn btn--ghost btn--sm" data-goto="schedule">查看整周课表</button>' +
       '</span></div>';
     if (!timeline.length) {
-      h += '<div class="empty-hint">今天没有课也没有活动，安排点自习吧。</div>';
+      h += '<p class="today-empty dim">今天没有课或活动。</p>';
     } else {
       h += '<div class="timeline">' + timeline.map(function (it) {
         if (it.isEvent) {
           /* 活动：虚线边的样式，时间写真实起止 */
-          return '<div class="timeline__item is-event is-' + it.state + '" data-event="' + it.event.id +
+          return '<div class="timeline__item is-event is-' + it.state + '" data-event="' + U.esc(it.event.id) +
             '" style="--c:' + it.event.color + '">' +
             '<div class="timeline__time"><b>' + it.event.start + '</b><span>' + it.event.end + '</span></div>' +
             '<div class="timeline__dot"></div>' +
@@ -153,7 +156,7 @@ var Today = (function () {
             (it.state === 'now' ? '<span class="tag tag--live">进行中</span>' : '') +
             '</div>';
         }
-        return '<div class="timeline__item is-' + it.state + '" data-open-course="' + it.course.id + '" style="--c:' + it.course.color + '">' +
+        return '<div class="timeline__item is-' + it.state + '" data-open-course="' + U.esc(it.course.id) + '" style="--c:' + it.course.color + '">' +
           '<div class="timeline__time"><b>' + U.fmtHM(it.start) + '</b><span>' + U.fmtHM(it.end) + '</span></div>' +
           '<div class="timeline__dot"></div>' +
           '<div class="timeline__body"><div class="timeline__name">' + U.esc(it.course.name) + '</div>' +
@@ -166,6 +169,9 @@ var Today = (function () {
       }).join('') + '</div>';
     }
     h += '</section>';
+    h += '<section class="panel"><div class="panel__head"><h3>未完成任务</h3>' +
+      '<button type="button" class="btn btn--ghost btn--sm" data-new-task>+ 待办</button></div>' +
+      '<div data-today-tasks></div></section></div>';
 
     /* --- 考试倒计时 --- */
     /* 考试是哪一天，不是哪一刻，所以按日期算天数（零点到零点），
@@ -189,7 +195,7 @@ var Today = (function () {
         var c = Store.courseById(p.courseId);
         var where = String(p.note || '').split('\n')[0].trim();
         var dow = '一二三四五六日'[(dt.getDay() === 0 ? 6 : dt.getDay() - 1)];
-        return '<li class="exam exam--' + level + '" data-open-plan="' + p.id + '" style="--c:' + p.color + '">' +
+        return '<li class="exam exam--' + level + '" data-open-plan="' + U.esc(p.id) + '" style="--c:' + p.color + '">' +
           '<div class="exam__days"><b>' + big + '</b>' + (small ? '<span>' + small + '</span>' : '') + '</div>' +
           '<div class="exam__main"><b>' + U.esc(p.title) + '</b>' +
           '<span>' + U.fmtMD(dt) + ' 周' + dow + (c ? ' · ' + U.esc(c.name) : '') +
@@ -199,33 +205,6 @@ var Today = (function () {
       }).join('') + '</ul>';
     }
     h += '</section>';
-
-    /* --- DDL 倒计时 --- */
-    var upcoming = Tasks.sorted(openTasks().filter(function (t) { return !!t.due; })).slice(0, 6);
-    h += '<section class="panel"><div class="panel__head"><h3>即将到期</h3>' +
-      '<button type="button" class="btn btn--ghost btn--sm" data-goto="tasks">全部任务</button></div>';
-    if (!upcoming.length) {
-      h += '<div class="empty-hint">没有带截止时间的任务。</div>';
-    } else {
-      h += '<ul class="ddllist">' + upcoming.map(function (t) {
-        var cd = U.countdown(t.due, now);
-        var c = Store.courseById(t.courseId);
-        return '<li class="ddl ddl--' + cd.level + '" data-open-task="' + t.id + '">' +
-          '<div class="ddl__bar" style="--c:' + (c ? c.color : '#8a94a6') + '"></div>' +
-          '<div class="ddl__main"><div class="ddl__title">' + U.esc(t.title) + '</div>' +
-          '<div class="ddl__meta dim">' + U.fmtDateTime(t.due) + (c ? ' · ' + U.esc(c.name) : '') + '</div></div>' +
-          '<div class="ddl__cd">' + cd.text.replace('还剩 ', '') + '</div></li>';
-      }).join('') + '</ul>';
-    }
-    h += '</section>';
-
-    /* --- 待办 ---
-       注意标题不能写"今天要做"：Tasks.render 用的是 filter:'open'，
-       列出的是**全部**未完成任务（按 已逾期/今天/明天/本周/更远 分组）——
-       标题写"今天"会让人以为只有今天的（实测过：下个月的作业也列在里面）。 */
-    h += '<section class="panel"><div class="panel__head"><h3>待办</h3>' +
-      '<button type="button" class="btn btn--ghost btn--sm" data-new-task>+ 添加</button></div>' +
-      '<div data-today-tasks></div></section>';
 
     /* --- 本周概览 --- */
     var ws = Planner.weekSummary(weekNo);
@@ -244,12 +223,19 @@ var Today = (function () {
       (Review.get() ? '去看 / 修改' : '去写') + '</button></div>' +
       '<p class="dim">' + Review.nudgeHTML() + '</p></section>';
 
+    var cash = Ledger.daySummary(U.fmtYMD(today));
+    h += '<section class="panel ledger-today"><div class="ledger-heading"><div><h3>今日收支</h3>' +
+      '<p>收入 <b data-today-ledger-total="income">' + Ledger.money(cash.income) + '</b> · 支出 <b data-today-ledger-total="expense">' +
+      Ledger.money(cash.expense) + '</b><span class="dim"> · ' + (cash.count ? cash.count + ' 笔已记' : '今天还没记账') + '</span></p></div>' +
+      '<div class="ledger-actions"><button type="button" class="btn btn--ghost btn--sm" data-today-ledger-add="expense">+ 记支出</button>' +
+      '<button type="button" class="btn btn--ghost btn--sm" data-goto="ledger">查看账本</button></div></div></section>';
+
     host.innerHTML = h;
 
     /* 今日待办列表 */
     Tasks.render(host.querySelector('[data-today-tasks]'), {
       filter: 'open',
-      emptyText: '今天没有必须完成的任务，可以提前做后面的作业 🙂'
+      emptyText: '没有未完成的任务。'
     });
 
     bind(host);
@@ -271,6 +257,8 @@ var Today = (function () {
   function bind(host) {
     // 用 onclick 赋值而不是 addEventListener：视图容器会被反复渲染，避免监听器叠加
     host.onclick = function (e) {
+      var cashAdd = e.target.closest('[data-today-ledger-add]');
+      if (cashAdd) { Ledger.openEditor(null, cashAdd.dataset.todayLedgerAdd, U.fmtYMD(U.today())); return; }
       var plan = e.target.closest('[data-open-plan]');
       if (plan) { Planner.openPlanEditor(Store.planById(plan.dataset.openPlan)); return; }
       if (e.target.closest('[data-new-exam]')) {

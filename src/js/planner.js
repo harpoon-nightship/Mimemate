@@ -256,7 +256,7 @@ var Planner = (function () {
       var pr = kids.length ? treeProgress(kids) : null;
       var row = '<div class="gtree__row" style="--d:' + depth + '">' +
         '<button type="button" class="gtree__check' + (n.done ? ' is-done' : '') + '" ' +
-        'data-gtoggle="' + plan.id + '|' + p.join('.') + '" ' +
+        'data-gtoggle="' + U.esc(plan.id) + '|' + p.join('.') + '" ' +
         'aria-label="' + (n.done ? '取消完成' : '标记完成') + '">' + (n.done ? '✓' : '') + '</button>' +
         '<span class="gtree__title' + (n.done ? ' is-done' : '') + '">' + U.esc(n.title) + '</span>' +
         (kids.length ? '<span class="gtree__pr dim">' + pr.done + '/' + pr.total + '</span>' : '') +
@@ -396,14 +396,14 @@ var Planner = (function () {
     box.innerHTML = '<div class="goals__list">' + goals.map(function (g) {
       var r = needFinal(g.target, g.midWeight, g.midScore, g.finWeight);
       var cls = r.ok ? (r.reason === 'safe' ? 'is-ok' : 'is-need') : 'is-bad';
-      return '<div class="goals__row" data-goal="' + g.id + '">' +
+      return '<div class="goals__row" data-goal="' + U.esc(g.id) + '">' +
         '<div class="goals__name">' + U.esc(g.courseName) + '</div>' +
         '<div class="goals__nums dim">平时 ' + g.midWeight + '% × ' + g.midScore +
         ' · 期末 ' + g.finWeight + '% · 目标 ' + g.target + '</div>' +
         '<div class="goals__need ' + cls + '">' + U.esc(r.text) + '</div>' +
         '<div class="goals__ops">' +
-        '<button type="button" class="btn btn--ghost btn--sm" data-goal-edit="' + g.id + '">改</button>' +
-        '<button type="button" class="btn btn--danger-ghost btn--sm" data-goal-del="' + g.id + '">删</button>' +
+        '<button type="button" class="btn btn--ghost btn--sm" data-goal-edit="' + U.esc(g.id) + '">改</button>' +
+        '<button type="button" class="btn btn--danger-ghost btn--sm" data-goal-del="' + U.esc(g.id) + '">删</button>' +
         '</div></div>';
     }).join('') + '</div>';
   }
@@ -451,7 +451,7 @@ var Planner = (function () {
       var items = [];
       courses.forEach(function (c) {
         var st = (Store.periods()[c.startPeriod - 1] || {}).start || '';
-        items.push('<button type="button" class="mcal__item mcal__item--course" data-open-course="' + c.id +
+        items.push('<button type="button" class="mcal__item mcal__item--course" data-open-course="' + U.esc(c.id) +
           '" style="--c:' + c.color + '" title="' + U.esc(c.name) + (st ? ' · ' + st : '') + '">' +
           '<i class="mcal__dot"></i>' +
           '<span class="mcal__time">' + st + '</span>' +
@@ -460,14 +460,14 @@ var Planner = (function () {
       plans.forEach(function (p) {
         var ms = p.milestones.filter(function (m) { return m.date === key && !m.done; });
         if (!ms.length && p.start && U.dateKey(U.parseDateTime(p.start)) === key) {
-          items.push('<button type="button" class="mcal__item mcal__item--plan" data-open-plan="' + p.id +
+          items.push('<button type="button" class="mcal__item mcal__item--plan" data-open-plan="' + U.esc(p.id) +
             '" title="' + U.esc(p.title) + '">' +
             '<i class="mcal__dot"></i>' +
             '<span class="mcal__time"></span>' +
             '<span class="mcal__text">' + TYPE_META[p.type].icon + ' ' + U.esc(p.title) + '</span></button>');
         } else {
           ms.forEach(function (m) {
-            items.push('<button type="button" class="mcal__item mcal__item--ms" data-open-plan="' + p.id +
+            items.push('<button type="button" class="mcal__item mcal__item--ms" data-open-plan="' + U.esc(p.id) +
               '" title="' + U.esc(m.title) + '（' + U.esc(p.title) + '）">' +
               '<i class="mcal__dot"></i>' +
               '<span class="mcal__time"></span>' +
@@ -478,7 +478,7 @@ var Planner = (function () {
       tasks.forEach(function (t) {
         var d = U.parseDateTime(t.due);
         items.push('<button type="button" class="mcal__item mcal__item--task' + (t.done ? ' is-done' : '') +
-          '" data-open-task="' + t.id + '" title="' + U.esc(t.title) + '">' +
+          '" data-open-task="' + U.esc(t.id) + '" title="' + U.esc(t.title) + '">' +
           '<i class="mcal__dot"></i>' +
           '<span class="mcal__time">' + (d ? U.fmtHM(d) : '') + '</span>' +
           '<span class="mcal__text">' + U.esc(t.title) + '</span></button>');
@@ -635,7 +635,7 @@ var Planner = (function () {
       var courseHTML = courses.map(function (c) {
         var r = Store.courseTimeRange(c, date);
         var st = now > r.end ? 'past' : (now >= r.start ? 'now' : '');
-        return '<button type="button" class="wcard__course ' + st + '" data-open-course="' + c.id + '" style="--c:' + c.color + '">' +
+        return '<button type="button" class="wcard__course ' + st + '" data-open-course="' + U.esc(c.id) + '" style="--c:' + c.color + '">' +
           '<span class="wcard__time">' + U.fmtHM(r.start) + '-' + U.fmtHM(r.end) + '</span>' +
           '<span class="wcard__cname">' + U.esc(c.name) + '</span>' +
           (c.location ? '<span class="wcard__loc">' + U.esc(c.location) + '</span>' : '') +
@@ -644,7 +644,7 @@ var Planner = (function () {
 
       var taskHTML = tasks.map(function (t) {
         var cd = U.countdown(t.due, now);
-        return '<button type="button" class="wcard__task' + (t.done ? ' is-done' : '') + '" data-open-task="' + t.id + '">' +
+        return '<button type="button" class="wcard__task' + (t.done ? ' is-done' : '') + '" data-open-task="' + U.esc(t.id) + '">' +
           '<span class="wcard__tt">' + U.esc(t.title) + '</span>' +
           '<span class="badge badge--' + cd.level + '">' + U.fmtHM(U.parseDateTime(t.due)) + '</span></button>';
       }).join('');
@@ -652,7 +652,7 @@ var Planner = (function () {
       var msHTML = '';
       plans.forEach(function (p) {
         p.milestones.filter(function (m) { return m.date === key; }).forEach(function (m) {
-          msHTML += '<button type="button" class="wcard__ms' + (m.done ? ' is-done' : '') + '" data-open-plan="' + p.id + '" style="--c:' + p.color + '">' +
+          msHTML += '<button type="button" class="wcard__ms' + (m.done ? ' is-done' : '') + '" data-open-plan="' + U.esc(p.id) + '" style="--c:' + p.color + '">' +
             '<span>' + (m.done ? '✓' : '◈') + '</span>' + U.esc(m.title) + '</button>';
         });
       });
@@ -723,7 +723,7 @@ var Planner = (function () {
     if (!courses.length) html += '<div class="dim">无课</div>';
     courses.forEach(function (c) {
       var r = Store.courseTimeRange(c, date);
-      html += '<div class="daysheet__row" data-goto-course="' + c.id + '" style="--c:' + c.color + '">' +
+      html += '<div class="daysheet__row" data-goto-course="' + U.esc(c.id) + '" style="--c:' + c.color + '">' +
         '<span class="daysheet__time">' + U.fmtHM(r.start) + '-' + U.fmtHM(r.end) + '</span>' +
         '<span class="daysheet__main">' + U.esc(c.name) +
         (c.location ? ' <span class="dim">@' + U.esc(c.location) + '</span>' : '') +
@@ -734,7 +734,7 @@ var Planner = (function () {
     if (!tasks.length) html += '<div class="dim">无</div>';
     tasks.forEach(function (t) {
       var cd = U.countdown(t.due, now);
-      html += '<div class="daysheet__row" data-goto-task="' + t.id + '">' +
+      html += '<div class="daysheet__row" data-goto-task="' + U.esc(t.id) + '">' +
         '<span class="daysheet__time">' + U.fmtHM(U.parseDateTime(t.due)) + '</span>' +
         '<span class="daysheet__main' + (t.done ? ' is-done' : '') + '">' + U.esc(t.title) + '</span>' +
         (t.done ? '<span class="badge">已完成</span>' : '<span class="badge badge--' + cd.level + '">' + cd.text + '</span>') +
@@ -745,7 +745,7 @@ var Planner = (function () {
     if (!plans.length) html += '<div class="dim">无</div>';
     plans.forEach(function (p) {
       var pr = planProgress(p);
-      html += '<div class="daysheet__row" data-goto-plan="' + p.id + '" style="--c:' + p.color + '">' +
+      html += '<div class="daysheet__row" data-goto-plan="' + U.esc(p.id) + '" style="--c:' + p.color + '">' +
         '<span class="daysheet__main">' + TYPE_META[p.type].icon + ' ' + U.esc(p.title) + '</span>' +
         '<span class="dim">' + pr.done + '/' + pr.total + '</span></div>';
     });
@@ -787,13 +787,13 @@ var Planner = (function () {
     var listHTML = plans.length ? plans.map(function (p) {
       var pr = planProgress(p);
       var remain = planRemainText(p);
-      return '<button type="button" class="plan" data-id="' + p.id + '" style="--c:' + p.color + '">' +
+      return '<button type="button" class="plan" data-id="' + U.esc(p.id) + '" style="--c:' + p.color + '">' +
         '<div class="plan__top"><span class="plan__title">' + TYPE_META[p.type].icon + ' ' + U.esc(p.title) + '</span>' +
         '<span class="plan__remain' + (/已结束/.test(remain) ? ' is-over' : '') + '">' + U.esc(remain) + '</span></div>' +
         '<div class="plan__bar"><span style="width:' + pr.pct + '%"></span></div>' +
         '<div class="plan__meta dim">里程碑 ' + pr.done + '/' + pr.total +
       (p.milestones && p.milestones.length
-        ? '<div class="gtree" data-gtree="' + p.id + '">' + treeHTML(p, p.milestones) + '</div>'
+        ? '<div class="gtree" data-gtree="' + U.esc(p.id) + '">' + treeHTML(p, p.milestones) + '</div>'
         : '') +
         (p.start ? ' · ' + U.fmtDateTime(p.start) + ' → ' + U.fmtDateTime(p.end) : '') + '</div>' +
         '</button>';

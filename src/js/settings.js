@@ -6,19 +6,31 @@
 var Settings = (function () {
   'use strict';
 
+  var openSections = new Set();
+
+  function section(key, label) {
+    return '<details class="panel settings-section" data-settings-section="' + key + '"' +
+      (openSections.has(key) ? ' open' : '') + '><summary>' + label + '</summary>';
+  }
+
   function render(host) {
     var s = Store.settings();
-    var st = Store.stats();
-    var today = U.today();
-    var start = U.parseDateTime(s.semesterStart);
-    var end = U.addDays(start, s.totalWeeks * 7 - 1);
-    var totalDays = U.daysBetween(start, end) + 1;
-    var passed = U.clamp(U.daysBetween(start, today) + 1, 0, totalDays);
-    var pct = Math.round(passed / totalDays * 100);
+    var cloudEnabled = typeof CloudSync !== 'undefined' && CloudSync.enabled();
+    var cloudSignedIn = cloudEnabled && CloudSync.signedIn();
+    var manualTransfer = '<div class="synccard">' +
+      '<div class="synccard__title">用同步码手动迁移</div>' +
+      '<div class="synccard__step"><b>在原设备</b>' +
+      '<button type="button" class="btn btn--ghost btn--sm" data-copy>复制同步码</button>' +
+      '<span class="dim">通过自己控制的渠道传到另一台设备</span></div>' +
+      '<div class="synccard__step"><b>在新设备</b>' +
+      '<button type="button" class="btn btn--ghost btn--sm" data-sync-paste>粘贴同步码</button>' +
+      '<span class="dim">先预览，再确认导入</span></div>' +
+      '<p class="dim synccard__hint">同步码和整份 JSON 备份是明文，可能包含成绩和账目，请保存在私人位置。</p></div>';
 
     host.innerHTML =
+      '<section class="panel" data-cloud-sync hidden></section>' +
       /* ---------- 学期 ---------- */
-      '<section class="panel"><div class="panel__head"><h3>学期设置</h3></div>' +
+      section('semester', '学期与显示') +
       '<div class="formgrid">' +
       field('姓名 / 昵称', '<input class="input" id="set-name" type="text" value="' + U.esc(s.studentName) + '" placeholder="会显示在首页问候语">') +
       field('学校', '<input class="input" id="set-school" type="text" value="' + U.esc(s.school) + '" placeholder="选填">') +
@@ -33,29 +45,22 @@ var Settings = (function () {
       field('课表显示周末', '<label class="switch"><input type="checkbox" id="set-weekend"' + (s.showWeekend ? ' checked' : '') +
         '><span class="switch__track"><span class="switch__thumb"></span></span><span class="switch__text">显示周六周日</span></label>') +
       '</div>' +
-      '<div class="semesterbar">' +
-      '<div class="semesterbar__top"><span>第 <b>' + Store.currentWeek() + '</b> 周 / 共 ' + s.totalWeeks + ' 周</span>' +
-      '<span class="dim">' + U.fmtYMD(start) + ' → ' + U.fmtYMD(end) + '</span></div>' +
-      '<div class="progress"><span style="width:' + pct + '%"></span></div>' +
-      '<div class="dim semesterbar__hint">学期已过 ' + pct + '%（第 ' + passed + ' / ' + totalDays + ' 天）</div>' +
-      '</div>' +
       '<div class="panel__actions"><button type="button" class="btn btn--primary" data-save-basic>保存设置</button>' +
       '<button type="button" class="btn btn--ghost" data-recalc>按当前日期重设学期开始</button></div>' +
-      '</section>' +
+      '</details>' +
 
       /* ---------- 节次 ---------- */
-      '<section class="panel"><div class="panel__head"><h3>上课节次时间</h3>' +
-      '<span class="dim">已按广财佛山校区预设，可自行修改</span></div>' +
+      section('periods', '上课节次') +
       '<div class="periods" data-periods></div>' +
       '<div class="panel__actions">' +
       '<button type="button" class="btn btn--ghost btn--sm" data-period-add>+ 增加一节</button>' +
       '<button type="button" class="btn btn--ghost btn--sm" data-period-del>− 删除最后一节</button>' +
       '<button type="button" class="btn btn--ghost btn--sm" data-period-reset>套用广财佛山校区作息</button>' +
       '<button type="button" class="btn btn--primary" data-period-save>保存节次</button>' +
-      '</div></section>' +
+      '</div></details>' +
 
       /* ---------- 提醒 ---------- */
-      '<section class="panel"><div class="panel__head"><h3>提醒</h3></div>' +
+      section('reminders', '提醒') +
       '<label class="switch switch--block"><input type="checkbox" id="set-notify"' + (s.notify.enabled ? ' checked' : '') +
       '><span class="switch__track"><span class="switch__thumb"></span></span>' +
       '<span class="switch__text"><b>启用提醒</b><em>页面打开时生效：上课前提醒 + DDL 提醒</em></span></label>' +
@@ -68,45 +73,26 @@ var Settings = (function () {
       '><span class="switch__track"><span class="switch__thumb"></span></span>' +
       '<span class="switch__text"><b>每日简报</b><em>上午打开应用时汇总今天的课程与待办</em></span></label>' +
       '<div class="notice notice--warn" data-perm-box>浏览器通知权限：<b data-perm>' +
-      permText() + '</b>。纯网页应用无法在关闭页面后推送提醒，如果需要后台提醒请把应用固定到手机主屏幕并保持后台运行，或后续接入服务端。</div>' +
+      permText() + '</b>。网页提醒需要保持页面打开。</div>' +
       '<div class="panel__actions">' +
       '<button type="button" class="btn btn--ghost" data-ask-perm>申请通知权限</button>' +
       '<button type="button" class="btn btn--ghost" data-test-notify>发送测试提醒</button>' +
       '<button type="button" class="btn btn--primary" data-save-notify>保存提醒设置</button>' +
-      '</div></section>' +
+      '</div></details>' +
 
       /* ---------- 课程管理 ---------- */
-      '<section class="panel"><div class="panel__head"><h3>课程管理</h3>' +
-      '<div class="panel__headbtns">' +
+      section('courses', '课程管理') +
+      '<div class="panel__actions">' +
       '<button type="button" class="btn btn--ghost btn--sm" data-import-courses>导入课表</button>' +
       '<button type="button" class="btn btn--primary btn--sm" data-add-course>+ 添加课程</button>' +
-      '</div></div>' +
-      '<div data-courselist></div></section>' +
+      '</div><div data-courselist></div></details>' +
 
       /* ---------- 数据 ---------- */
-      '<section class="panel"><div class="panel__head"><h3>数据与同步</h3></div>' +
-      '<div class="statgrid statgrid--4">' +
-      stat(st.courses, '门', '课程') + stat(st.tasksOpen, '项', '未完成任务') +
-      stat(st.tasks, '项', '任务总数') + stat(st.plans, '个', '长期计划') +
-      '</div>' +
-    '<div class="notice">所有数据保存在这台设备的浏览器本地存储里（不上传任何服务器）。</div>' +
-    /* ---------- 手机 ↔ 电脑 同步：两步引导 ---------- */
-    '<div class="synccard">' +
-    '<div class="synccard__title">手机 ↔ 电脑 同步</div>' +
-    '<div class="synccard__step"><b>① 在这台设备上</b>' +
-    '<button type="button" class="btn btn--primary btn--sm" data-copy>复制同步码</button>' +
-    '<span class="dim">然后去微信「文件传输助手」粘贴、发送给自己</span></div>' +
-    '<div class="synccard__step"><b>② 在另一台设备上</b>' +
-    '<button type="button" class="btn btn--primary btn--sm" data-sync-paste>粘贴同步码</button>' +
-    '<span class="dim">从微信里复制那段文字，点这个按钮，自动导入</span></div>' +
-    '<div class="dim synccard__hint">同步码就是你全部数据（课表、任务、计划）的文本，几 KB，' +
-    '微信发文本就行 —— 不用传文件、不用注册账号。两边不一样时，以你最后导入的那份为准。</div>' +
-    '</div>' +
+      section('backup', '本机备份与导出') +
       backupStatusHTML() +
       '<div class="panel__actions panel__actions--wrap">' +
       '<button type="button" class="btn btn--primary" data-export>导出备份（下载 JSON）</button>' +
       '<button type="button" class="btn btn--ghost" data-export-courses>导出课表给同学</button>' +
-      '<button type="button" class="btn btn--ghost" data-copy>复制备份到剪贴板</button>' +
       '<button type="button" class="btn btn--ghost" data-import-file>从文件导入</button>' +
       '<input type="file" accept=".json,application/json" data-file hidden>' +
       '</div>' +
@@ -114,21 +100,18 @@ var Settings = (function () {
       '<button type="button" class="btn btn--primary" data-ics>导出到手机日历（.ics）</button>' +
       '<span class="dim" data-icshint>让手机自带日历在上课前提醒你，不用一直开着这个页面</span>' +
       '</div>' +
-      '<details class="details"><summary>粘贴文本导入 / 查看备份内容</summary>' +
+      '<details class="details"><summary>手动迁移与文本备份</summary>' +
+      manualTransfer +
       '<textarea class="input input--area" data-paste rows="6" placeholder="把导出的 JSON 粘贴到这里，然后点下面的「导入」"></textarea>' +
       '<div class="panel__actions"><button type="button" class="btn btn--primary btn--sm" data-import-paste>导入</button>' +
       '<button type="button" class="btn btn--ghost btn--sm" data-show-json>在下方显示当前数据</button></div></details>' +
-      '<div class="panel__actions panel__actions--wrap">' +
-      '<button type="button" class="btn btn--ghost" data-onboard>重新运行上手向导</button>' +
-      '<button type="button" class="btn btn--ghost" data-seed>载入示例数据</button>' +
+      '<details class="details"><summary>重置数据</summary><div class="panel__actions panel__actions--wrap">' +
+      (cloudSignedIn ? '' : '<button type="button" class="btn btn--ghost" data-seed>载入示例数据</button>') +
       '<button type="button" class="btn btn--danger-ghost" data-clear>清空全部数据</button>' +
-      '</div></section>' +
+      '</div></details></details>' +
 
-      /* ---------- 关于 ---------- */
       /* ---------- 反馈 ---------- */
-      '<section class="panel"><div class="panel__head"><h3>反馈问题 / 想要什么功能</h3></div>' +
-      '<p class="confirm-text">遇到 bug、或者想要什么功能，写在这里，点「复制反馈内容」再发给我（微信/QQ 都行）。' +
-      '下面那段诊断信息<b>你可以自己改</b> —— 要发什么由你决定。</p>' +
+      section('feedback', '问题反馈') +
       '<textarea class="input input--area" rows="4" data-fb-text ' +
       'placeholder="比如：第三节的时间显示错了 / 想要一个每周回顾…（可以留空）"></textarea>' +
       '<div class="panel__actions panel__actions--wrap">' +
@@ -141,42 +124,25 @@ var Settings = (function () {
       '<textarea class="input input--area" rows="9" data-fb-diag></textarea>' +
       '<p class="dim">只带数量，不带你的课程名和任务内容；识别服务那一行用来判断是环境问题还是功能问题。</p>' +
       '</details>' +
-      '</section>' +
+      '</details>' +
 
-      '<section class="panel"><div class="panel__head"><h3>使用说明</h3></div>' +
-      '<div class="help">' +
-      '<p><b>1. 先做两件事：</b>填好「开学第一周的周一」和「总周数」——' +
-      '节次时间已经按<b>广财佛山校区</b>的作息预设好了（第 1 节 8:30 开始，1-2 节连排），不是这个校区的再自己改。' +
-      '之后课表会自动按周次显示单双周。</p>' +
-      '<p><b>2. 课表不用手敲：</b>打开教务系统的课表页面，把整张表格连边框一起选中复制，回「课表」页点「<b>导入课表</b>」粘贴进来 —— ' +
-      '星期、节次、单双周（如 <code>1-16周(单)</code>）、上课地点、老师会自动识别，解析结果先给你预览确认，再决定「追加」还是「覆盖」。' +
-      '也支持上传教务系统导出的 CSV，或一行一门课手写：<code>高等数学 张伟 教三201 周一 1-2节 1-16周</code>。</p>' +
-      '<p><b>3. 只有截图也行：</b>双击 TimeMate 文件夹里的 <code>start-server.bat</code>（它自己会打开浏览器，端口被占用也会自动换一个），' +
-      '然后在「导入课表」里点「<b>识别课表截图</b>」选图，约 10 秒后自动进预览。' +
-      '这个服务同时也能给手机用：手机连同一个 WiFi，打开它打印的那个局域网地址即可。' + '</p>' +
-      '<p><b>4. 加待办最快的方式：</b>在「任务」页顶部输入 「<code>明天 22:00 交高数作业 !!!</code>」 回车即可，支持 今天/明天/周五/3天后/9月20日、22:00/晚上8点、! !! !!! 表示优先级。</p>' +
-      '<p><b>5. 长期规划：</b>在「规划」页新建计划（期末复习、课程设计、六级…），把里程碑填进去，月视图/周视图里就能看到它们分布在哪几天。</p>' +
-      '<p><b>6. 手机上使用：</b>把 <code>TimeMate.html</code> 这个文件传到手机，用浏览器打开，然后「添加到主屏幕」，就会像 App 一样全屏使用。数据存在手机本地，<b>不用联网、也不用电脑开着</b>。</p>' +
-      '<p><b>7. 平时最省事的打开方式：</b>电脑上直接双击 <code>TimeMate.html</code> 就行，<b>不需要开任何服务</b>；' +
-      '只有要用「截图识别」时才需要双击 <code>start-server.bat</code>。手机和电脑的数据靠「设置 → 导出/导入备份」同步。</p>' +
-      '<p><b>8. 上课提醒：</b>「设置 → 数据与同步 → 导出到手机日历（.ics）」会生成一个日历文件，' +
-      '发到手机点开导入，系统日历就会在上课前提醒你（按「设置 → 提醒」里设的提前分钟数）。' +
-      '每周一个事件，单双周和不规则周次都算准；课表改了重新导出一次即可，不会重复堆积。</p>' +
-      '<p><b>9. 快捷键：</b><code>1</code>~<code>5</code> 切换页面，<code>n</code> 新建任务，<code>Esc</code> 关闭弹窗。</p>' +
-      '<p class="dim">版本 <b data-ver>__VERSION__</b> · 纯离线单文件应用 · 数据只存在本机浏览器里，请定期导出备份。</p>' +
+      section('help', '帮助与版本') +
+      '<p>先在「学期与显示」填写开学日期，再从「课表」导入课程。</p>' +
+      '<p class="dim">版本 <b data-ver>__VERSION__</b></p>' +
       '<div class="panel__actions panel__actions--wrap">' +
+      '<button type="button" class="btn btn--ghost" data-onboard>打开上手向导</button>' +
       '<button type="button" class="btn btn--ghost" data-check-update>检查更新</button>' +
-      '<button type="button" class="btn btn--ghost" data-force-update>强制更新（保留数据）</button>' +
+      '<button type="button" class="btn btn--ghost" data-force-update>刷新版本（保留数据）</button>' +
       '<span class="dim" data-update-result></span>' +
-      '</div>' +
-      '<div class="dim imp__hint" data-selfcheck>正在自检…</div>' +
-      '<p class="dim">「检查更新」只告诉你网上是什么版本；' +
-      '「强制更新」会清掉页面缓存再重新加载 —— <b>课表和任务不受影响</b>，' +
-      '浏览器老是给你看旧版本时就点它。</p>' +
-      '<p class="dim">网上那份（<a href="https://timemate-nightship.top" target="_blank" rel="noopener">timemate-nightship.top</a>）' +
-      '每次打开都会自动拿最新版，不用管这里；这个按钮是给<b>离线单文件版</b>用的：' +
-      '它会问一下网上是什么版本，好让你知道该不该重新下载一个。</p>' +
-      '</div></section>';
+      '</div><div class="dim imp__hint" data-selfcheck>正在自检…</div></details>';
+
+    host.querySelectorAll('[data-settings-section]').forEach(function (details) {
+      details.addEventListener('toggle', function () {
+        if (!details.isConnected) return;
+        if (details.open) openSections.add(details.dataset.settingsSection);
+        else openSections.delete(details.dataset.settingsSection);
+      });
+    });
 
     /* 通知权限的说明要分情况说清楚，否则用户会一直点"允许"却毫无变化
        —— 实测就是这样：他用 file:// 打开，浏览器在本地文件下根本不给通知权限。 */
@@ -218,6 +184,7 @@ var Settings = (function () {
     var sc = host.querySelector('[data-selfcheck]');
     if (sc) selfCheck(sc);
     renderPeriods(host);
+    if (typeof CloudSync !== 'undefined') CloudSync.render();
     Courses.renderList(host.querySelector('[data-courselist]'));
     bind(host);
   }
@@ -225,10 +192,6 @@ var Settings = (function () {
   function field(label, control, hint) {
     return '<div class="field"><label class="field__label">' + label + '</label>' + control +
       (hint ? '<div class="field__hint">' + hint + '</div>' : '') + '</div>';
-  }
-
-  function stat(v, unit, label) {
-    return '<div class="stat"><b>' + v + '</b><span>' + unit + '</span><em>' + label + '</em></div>';
   }
 
   function permText() {
@@ -279,25 +242,26 @@ var Settings = (function () {
    * 让你知道该不该重新下载一个。
    */
   function checkUpdate(out) {
-    var mine = '__VERSION__';
+    var mine = U.localRelease.version;
     out.textContent = '正在检查…';
     out.className = 'dim';
     fetch('https://timemate-nightship.top/version.json?t=' + Date.now(), { cache: 'no-store' })
       .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
       .then(function (j) {
         if (!j || !j.version) throw new Error('返回内容不对');
-        var cmp = U.compareVersion(j.version, mine);
+        var cmp = U.compareRelease(j, U.localRelease);
         if (cmp === 0) {
           out.textContent = '已是最新版（' + mine + '）';
           out.className = 'dim oktext';
         } else if (cmp < 0) {
           /* 线上比本机旧：常见于"已经拿到新文件，但站点还没重新部署"。
              说清楚，别让人以为自己该去更新。 */
-          out.innerHTML = '你用的比线上的还新（你的 <b>' + U.esc(mine) + '</b>，线上还停在 ' +
-            U.esc(j.version) + '）—— 不用更新。';
+          out.textContent = j.version === mine ? '本机的构建时间晚于线上（' + mine + '）。'
+            : '本机版本 ' + mine + ' 比线上版本 ' + j.version + ' 更新。';
           out.className = 'dim oktext';
         } else {
-          out.innerHTML = '有新版 <b>' + U.esc(j.version) + '</b>（你的是 ' + U.esc(mine) + '）→ ' +
+          var label = j.version === mine ? '同版本有更新构建' : '有新版';
+          out.innerHTML = label + ' <b>' + U.esc(j.version) + '</b> · ' +
             '<a href="https://timemate-nightship.top" target="_blank" rel="noopener">打开新版</a>，' +
             '或从群里重新下载一个 TimeMate.html';
           out.className = 'dim warntext';
@@ -478,39 +442,26 @@ var Settings = (function () {
       if (t.closest('[data-export-courses]')) return exportCourseFile();
       if (t.closest('[data-ics]')) return exportIcs();
       if (t.closest('[data-sync-paste]')) {
-        /* 一键：读剪贴板 → 解析 → 确认 → 导入 */
-        var _hp = host.querySelector('[data-paste]');
-        var _det = host.querySelector('.details');
+        var paste = host.querySelector('[data-paste]');
+        function showPasteField() {
+          paste.closest('details').open = true;
+          paste.focus();
+        }
         if (!navigator.clipboard || !navigator.clipboard.readText) {
-          if (_det) _det.open = true;
-          if (_hp) _hp.focus();
-          Toast.show('这个浏览器读不了剪贴板，请展开下面的输入框手动粘贴', 'warn', 5000);
+          showPasteField();
+          Toast.show('这个浏览器读不了剪贴板，请在输入框手动粘贴', 'warn', 5000);
           return;
         }
+        var clipboardWorkspace = Store.workspaceVersion;
         navigator.clipboard.readText().then(function (txt) {
+          if (clipboardWorkspace !== Store.workspaceVersion) return;
           var s = String(txt || '').trim();
           if (!s) { Toast.show('剪贴板是空的：先在另一台设备上点「复制同步码」', 'warn', 5000); return; }
-          var j = null;
-          try { j = JSON.parse(s); } catch (e) { j = null; }
-          if (!j || (!j.courses && !j.tasks)) {
-            Toast.show('剪贴板里的内容不像是同步码（应该是 { 开头的 JSON）', 'error', 5000);
-            return;
-          }
-          Modal.confirm({
-            title: '导入同步码',
-            okText: '导入',
-            html: '<p>这份数据有 <b>' + ((j.courses || []).length) + ' 门课、' +
-              ((j.tasks || []).length) + ' 个任务、' + ((j.plans || []).length) + ' 个计划。</p>' +
-              '<p class="dim">导入会覆盖这台设备现在的数据；这台设备上如果有想留的，先点上面「复制同步码」留一份。</p>',
-            onOk: function () {
-              Store.importText(s);
-              App.render();
-              Toast.show('已导入：' + Store.get().courses.length + ' 门课、' + Store.get().tasks.length + ' 个任务', 'ok', 5000);
-            }
-          });
+          doImport(s);
         }, function () {
-          if (_det) _det.open = true;
-          Toast.show('浏览器没给剪贴板权限，请展开输入框手动粘贴', 'warn', 5000);
+          if (clipboardWorkspace !== Store.workspaceVersion || !paste.isConnected) return;
+          showPasteField();
+          Toast.show('浏览器没给剪贴板权限，请在输入框手动粘贴', 'warn', 5000);
         });
         return;
       }
@@ -533,14 +484,16 @@ var Settings = (function () {
       }
       if (t.closest('[data-restore-snap]')) {
         var snap = Store.snapshotInfo();
+        var restoreWorkspace = Store.workspaceStamp(true);
         Modal.confirm({
           title: '恢复上一次的数据',
           message: '会用快照覆盖当前数据' + (snap ? '（' + snap.courses + ' 门课 / ' + snap.tasks + ' 个任务）' : '') + '。',
-          detail: '当前状态也会被存成新快照，恢复错了可以再切回来。',
+          detail: '当前状态会存成新的本机恢复点。登录时，恢复后的内容会按当前账号的同步范围更新到其他设备。',
           okText: '恢复'
         }).then(function (okd) {
           if (!okd) return;
           try {
+            Store.assertWorkspaceUnchanged(restoreWorkspace);
             Store.snapshotRestore();
             Toast.show('已恢复上一次的数据', 'ok');
             render(host);
@@ -551,30 +504,39 @@ var Settings = (function () {
         return;
       }
       if (t.closest('[data-seed]')) {
+        var seedWorkspace = Store.workspaceStamp();
         Modal.confirm({
           title: '载入示例数据',
-          message: '这会覆盖当前所有课程、任务和计划。',
-          detail: '当前数据如果没有导出备份将无法恢复。',
+          message: '将用示例替换当前本机工作区。',
+          detail: '会先保存本机恢复点，也可以提前导出备份。',
           okText: '覆盖并载入', danger: true
         }).then(function (ok) {
           if (!ok) return;
-          Store.seed();
-          Toast.show('示例数据已载入，去课表看看', 'ok');
-          App.go('schedule');
+          try {
+            Store.assertWorkspaceUnchanged(seedWorkspace);
+            Store.seed();
+            Toast.show('示例数据已载入，去课表看看', 'ok');
+            App.go('schedule');
+          } catch (error) { Toast.show(error.message, 'error', 5000); }
         });
         return;
       }
       if (t.closest('[data-clear]')) {
+        var clearWorkspace = Store.workspaceStamp();
         Modal.confirm({
           title: '清空全部数据',
-          message: '将删除所有课程、任务、计划和提醒记录。',
-          detail: '建议先「导出备份」。此操作不可撤销。',
+          message: '将清空当前工作区的课程、待办、活动、计划、目标、成绩、账目和总结，操作前会保存本机恢复点。',
+          detail: typeof CloudSync !== 'undefined' && CloudSync.signedIn()
+            ? '清空也会同步到此账号的其他设备。可先导出备份。' : '可先导出备份。',
           okText: '确认清空', danger: true
         }).then(function (ok) {
           if (!ok) return;
-          Store.clearAll();
-          Toast.show('已清空', 'ok');
-          App.go('today');
+          try {
+            Store.assertWorkspaceUnchanged(clearWorkspace);
+            Store.clearAll();
+            Toast.show('已清空', 'ok');
+            App.go('today');
+          } catch (error) { Toast.show(error.message, 'error', 5000); }
         });
         return;
       }
@@ -585,8 +547,12 @@ var Settings = (function () {
       file.addEventListener('change', function () {
         var f = file.files && file.files[0];
         if (!f) return;
+        var workspace = Store.workspaceVersion;
         var reader = new FileReader();
-        reader.onload = function () { doImport(String(reader.result)); file.value = ''; };
+        reader.onload = function () {
+          if (workspace === Store.workspaceVersion) doImport(String(reader.result));
+          file.value = '';
+        };
         reader.onerror = function () { Toast.show('文件读取失败', 'error'); };
         reader.readAsText(f, 'utf-8');
       });
@@ -684,8 +650,8 @@ var Settings = (function () {
     return '<div class="notice notice--soft">' + txt + '</div>' + snapHTML;
   }
 
-  function exportFile() {
-    var txt = Store.exportText();
+  function exportFile(includeRecovery) {
+    var txt = Store.exportText(includeRecovery);
     var blob = new Blob([txt], { type: 'application/json;charset=utf-8' });
     var url = URL.createObjectURL(blob);
     var a = document.createElement('a');
@@ -720,12 +686,15 @@ var Settings = (function () {
       timemate: 'coursefile',
       name: (st.settings.semesterStart || '') + ' 起 ' + (st.settings.totalWeeks || '') + ' 周',
       exportedAt: new Date().toISOString().slice(0, 10),
-      meta: st.meta,
-      settings: st.settings,
+      settings: { semesterStart: st.settings.semesterStart, totalWeeks: st.settings.totalWeeks },
       periods: st.periods,
-      courses: st.courses,
-      plans: [],
-      tasks: []
+      courses: st.courses.map(function (course) {
+        return {
+          name: course.name, teacher: course.teacher, location: course.location,
+          color: course.color, day: course.day, startPeriod: course.startPeriod,
+          span: course.span, weekExpr: course.weekExpr
+        };
+      })
     };
     var txt = JSON.stringify(pack, null, 2);
     var blob = new Blob([txt], { type: 'application/json;charset=utf-8' });
@@ -792,7 +761,7 @@ var Settings = (function () {
       ta.select();
       try {
         document.execCommand('copy');
-        Toast.show('已复制，粘贴到微信/备忘录即可传到手机', 'ok', 3200);
+        Toast.show('已复制完整备份，请粘贴到自己的设备或私人存储位置', 'ok', 4000);
       } catch (e) {
         Toast.show('复制失败，请改用「导出备份」', 'error');
       }
@@ -808,9 +777,43 @@ var Settings = (function () {
   function doImport(text) {
     if (!String(text || '').trim()) { Toast.show('内容是空的', 'error'); return; }
     try {
-      Store.importText(text);
-      Toast.show('导入成功', 'ok');
-      App.render();
+      var parsed = JSON.parse(text);
+      if (Store.isCourseFile(parsed) || Array.isArray(parsed)) {
+        var preview = Importer.parseInput(text);
+        if (!preview.courses.length) throw new Error('课表文件没有可导入的课程');
+        Importer.openPreview(preview);
+        return;
+      }
+      var data = Store.backupData(parsed);
+      if (parsed.app === 'TimeMate' && parsed.version === 1 && parsed.recovery) {
+        var recovery = Store.backupData(parsed.recovery);
+        Modal.open({
+          title: '选择要恢复的数据',
+          html: '<p>这份备份包含导出时的数据，以及清除设备前保存的本机恢复点。请选择一份预览。</p>',
+          buttons: [
+            { label: '取消', className: 'btn--ghost' },
+            { label: '恢复点', className: 'btn--ghost', onClick: function () { doImport(JSON.stringify({ data: recovery })); } },
+            { label: '导出时的数据', className: 'btn--primary', onClick: function () { doImport(JSON.stringify({ data: data })); } }
+          ]
+        });
+        return;
+      }
+      var prior = Store.get(), next = Store.normalize(data), workspace = Store.workspaceStamp();
+      var fields = { courses: '课程', tasks: '待办', ledger: '账目', plans: '计划', events: '活动', grades: '成绩', reviews: '总结' };
+      var counts = Object.keys(fields).map(function (key) {
+        return fields[key] + ' ' + Object.keys(prior[key] || {}).length + ' → ' + Object.keys(next[key] || {}).length;
+      }).join('，');
+      var detail = typeof CloudSync !== 'undefined' && CloudSync.signedIn()
+        ? '覆盖结果会同步到当前账号的其他设备。恢复前会保存本机恢复点。' : '覆盖前会保存本机恢复点。';
+      Modal.confirm({ title: '恢复整份备份', message: '将用备份替换当前工作区和学期设置。恢复前后数量为 ' + counts + '。',
+        detail: detail, okText: '确认覆盖', danger: true }).then(function (ok) {
+        if (!ok) return;
+        try {
+          Store.assertWorkspaceUnchanged(workspace);
+          Store.importText(text);
+          Toast.show('备份已恢复', 'ok');
+        } catch (error) { Toast.show('恢复失败：' + error.message, 'error', 4000); }
+      });
     } catch (err) {
       Toast.show('导入失败：' + err.message, 'error', 4000);
     }

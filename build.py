@@ -21,7 +21,6 @@ import os
 import re
 import shutil
 import sys
-from datetime import datetime
 
 try:
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
@@ -53,7 +52,7 @@ MANIFEST = """{
 }
 """
 
-SW_JS = """/* TimeMate Service Worker
+SW_JS = r"""/* TimeMate Service Worker
  *
  * 两个作用：
  *   1. 断网也能打开（缓存应用外壳）
@@ -65,22 +64,37 @@ SW_JS = """/* TimeMate Service Worker
  *     文档若也用"缓存优先"，重新部署后用户永远看到旧版（PWA 经典坑）。
  *   - 其它静态资源（图标 / manifest）：缓存优先，快。
  */
-const CACHE = 'timemate-v2';
+const CACHE = 'timemate-v3';
 const ASSETS = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png'];
+const STATIC_URLS = new Set(ASSETS.map((path) => new URL(path, self.location.href).href));
+const HOME_URLS = new Set(ASSETS.slice(0, 2).map((path) => new URL(path, self.location.href).href));
+
+async function fetchStatic(req, cacheKey) {
+  const res = await fetch(req);
+  if (res.ok && !res.redirected) {
+    const cache = await caches.open(CACHE).catch(() => null);
+    if (cache) {
+      if (/\b(?:private|no-store)\b/i.test(res.headers.get('Cache-Control') || '')) {
+        await cache.delete(cacheKey).catch(() => {});
+      } else {
+        await cache.put(cacheKey, res.clone()).catch(() => {});
+      }
+    }
+  }
+  return res;
+}
 
 self.addEventListener('install', (e) => {
   e.waitUntil(
-    caches.open(CACHE)
-      .then((c) => c.addAll(ASSETS))
+    Promise.allSettled([...STATIC_URLS].map((url) => fetchStatic(url, url)))
       .then(() => self.skipWaiting())
-      .catch(() => self.skipWaiting())
   );
 });
 
 self.addEventListener('activate', (e) => {
   e.waitUntil(
     caches.keys()
-      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k))))
+      .then((keys) => Promise.all(keys.filter((k) => k.startsWith('timemate-') && k !== CACHE).map((k) => caches.delete(k))))
       .then(() => self.clients.claim())
   );
 });
@@ -89,37 +103,22 @@ self.addEventListener('fetch', (e) => {
   const req = e.request;
   if (req.method !== 'GET') return;
 
-  // 只管自己站点下的资源；识别服务在另一个端口（127.0.0.1:8765），不碰
-  let same;
-  try { same = new URL(req.url).origin === self.location.origin; } catch (err) { same = false; }
-  if (!same) return;
+  // Fragment routing changes the view without changing the public shell.
+  const url = new URL(req.url);
+  url.hash = '';
+  const cacheKey = url.href;
+  // 只缓存明确列出的静态文件。预置课表、账号接口及版本查询直接走网络。
+  if (!STATIC_URLS.has(cacheKey)) return;
 
-  const isDoc = req.mode === 'navigate' || req.destination === 'document';
-
-  if (isDoc) {
+  if (HOME_URLS.has(cacheKey)) {
     e.respondWith(
-      fetch(req)
-        .then((res) => {
-          const copy = res.clone();
-          caches.open(CACHE).then((c) => c.put('./index.html', copy)).catch(() => {});
-          return res;
-        })
-        .catch(() => caches.match(req).then((hit) => hit || caches.match('./index.html')))
+      fetchStatic(req, cacheKey).catch(() => caches.open(CACHE).then((c) => c.match(cacheKey)))
     );
     return;
   }
 
   e.respondWith(
-    caches.match(req).then((hit) => {
-      if (hit) return hit;
-      return fetch(req)
-        .then((res) => {
-          const copy = res.clone();
-          caches.open(CACHE).then((c) => c.put(req, copy)).catch(() => {});
-          return res;
-        })
-        .catch(() => caches.match('./index.html'));
-    })
+    caches.open(CACHE).then((c) => c.match(cacheKey)).then((hit) => hit || fetchStatic(req, cacheKey))
   );
 });
 """
@@ -254,8 +253,6 @@ def main():
 
     html = build_html()
 
-    write(os.path.join(ROOT, "TimeMate.html"), html)
-
     # ---- 版本号：给「检查更新」用 ----
     # 版本号 = 日期 + 提交数（例如 2026.10.07+49），从 git 取；取不到就用文件时间。
     # 这样做的好处：不用手工维护版本号，也不会忘记改。
@@ -272,7 +269,9 @@ def main():
     if not version:
         version = time.strftime("%Y.%m.%d+local")
 
-    html = html.replace("__VERSION__", version)
+    built_at = time.time_ns() // 1_000_000
+    build_date = time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(built_at // 1000))
+    html = html.replace("__VERSION__", version).replace("__BUILT_AT__", str(built_at))
     write(os.path.join(DIST, "index.html"), html)
 
     # ---- 内置课表版：dist/class/index.html ----
@@ -321,7 +320,8 @@ def main():
 
     write(os.path.join(DIST, "version.json"), json.dumps({
         "version": version,
-        "date": time.strftime("%Y-%m-%d %H:%M:%S"),
+        "date": build_date,
+        "builtAt": built_at,
         "url": "https://timemate-nightship.top",
         "download": "https://gitee.com/Nightship/timemate/raw/main/TimeMate.html",
     }, ensure_ascii=False, indent=2) + "\n")
@@ -338,7 +338,7 @@ def main():
     print("  图标: %s" % ("已生成" if made else "跳过"))
     print("  输出: dist/index.html")
     print("        TimeMate.html")
-    print("  构建时间:", datetime.now().strftime("%Y-%m-%d %H:%M:%S"))
+    print("  构建时间:", build_date)
 
 
 if __name__ == "__main__":

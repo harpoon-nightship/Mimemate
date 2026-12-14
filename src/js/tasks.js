@@ -107,10 +107,15 @@ var Tasks = (function () {
         var dom = +dm[1];
         if (dom >= 1 && dom <= 31) {
           var t0 = U.today();
-          var cand = new Date(t0.getFullYear(), t0.getMonth(), dom);
-          if (dom < t0.getDate()) cand = new Date(t0.getFullYear(), t0.getMonth() + 1, dom);
-          var lastDom = new Date(cand.getFullYear(), cand.getMonth() + 1, 0).getDate();
-          if (dom > lastDom) cand = new Date(cand.getFullYear(), cand.getMonth(), lastDom);
+          /* ⚠️ 必须先算"目标月有几天"，再构造日期。
+             以前是 new Date(y, m, 31) 先构造 —— 在只有 30 天的月份（4/6/9/11）
+             构造时就会溢出成下月 1 号，之后那段"夹到月末"的判断永远走不到。
+             实测（2026-11-09）：输入"每月 31 号交房租"，due 变成 2026-12-01。 */
+          var useNextMonth = dom < t0.getDate();
+          var ty = t0.getFullYear();
+          var tm = t0.getMonth() + (useNextMonth ? 1 : 0);
+          var lastDom = new Date(ty, tm + 1, 0).getDate();   // 目标月的最后一天
+          var cand = new Date(ty, tm, Math.min(dom, lastDom));
           matchedDate = cand;
           work = work.replace(dm[0], ' ');
         }
@@ -216,10 +221,11 @@ var Tasks = (function () {
     });
   }
 
-  function counts() {
+  function counts(courseId) {
     var now = new Date();
     var c = { overdue: 0, today: 0, open: 0, done: 0 };
     Store.get().tasks.forEach(function (t) {
+      if (courseId && t.courseId !== courseId) return;
       var b = bucket(t, now);
       if (t.done) c.done++;
       else {
@@ -238,7 +244,7 @@ var Tasks = (function () {
     var c = Store.courseById(task.courseId);
     if (!c) return '';
     return '<button type="button" class="chip chip--link" style="--c:' + c.color + '"' +
-      ' data-course-jump="' + c.id + '" title="在课表里看这门课">' +
+      ' data-course-jump="' + U.esc(c.id) + '" title="在课表里看这门课">' +
       U.esc(c.name) + '</button>';
   }
 
@@ -246,13 +252,14 @@ var Tasks = (function () {
     var cd = t.due ? U.countdown(t.due, now) : null;
     var pr = PRIORITY[t.priority] || PRIORITY[2];
     var c = Store.courseById(t.courseId);
-    return '<li class="task' + (t.done ? ' is-done' : '') + '" data-id="' + t.id + '">' +
-      '<button type="button" class="task__check" data-toggle="' + t.id + '" aria-label="切换完成">' +
-      '<span class="task__box">' + (t.done ? '✓' : '') + '</span></button>' +
-      '<div class="task__main" data-open="' + t.id + '">' +
+    return '<li class="task' + (t.done ? ' is-done' : '') + '" data-id="' + U.esc(t.id) + '">' +
+      '<button type="button" class="task__check" data-toggle="' + U.esc(t.id) + '" aria-pressed="' + Boolean(t.done) +
+      '" aria-label="完成待办：' + U.esc(t.title) + '">' +
+      '<span class="task__box" aria-hidden="true">' + (t.done ? '✓' : '') + '</span></button>' +
+      '<div class="task__main" data-open="' + U.esc(t.id) + '">' +
       '<div class="task__top">' +
       (c ? '<span class="dot" style="--c:' + c.color + '"></span>' : '') +
-      '<span class="task__title">' + U.esc(t.title) + '</span>' +
+      '<button type="button" class="task__title">' + U.esc(t.title) + '</button>' +
       (t.priority > 1 ? '<span class="pr pr--' + pr.cls + '" title="' + pr.label + '优先级">' + pr.mark + '</span>' : '') +
       '</div>' +
       '<div class="task__meta">' +
@@ -272,7 +279,7 @@ var Tasks = (function () {
 
   /**
    * @param {HTMLElement} host
-   * @param {Object} opts {filter:'all'|'open'|'done'|'overdue', courseId, limit, compact, hideDone}
+   * @param {Object} opts {filter:'all'|'open'|'done'|'today'|'overdue', courseId, limit, compact, hideDone}
    */
   function render(host, opts) {
     opts = opts || {};
@@ -610,7 +617,7 @@ var Tasks = (function () {
     var wrap = document.createElement('div');
     wrap.className = 'quickadd';
     wrap.innerHTML =
-      '<input class="input quickadd__input" type="text" placeholder="快速添加：明天 22:00 交高数作业 !!!">' +
+      '<input class="input quickadd__input" type="text" aria-label="快速添加待办" placeholder="例如：明天 22:00 交作业">' +
       '<button type="button" class="btn btn--primary quickadd__btn">添加</button>' +
       '<div class="quickadd__preview dim"></div>';
 
@@ -619,7 +626,7 @@ var Tasks = (function () {
 
     function update() {
       var txt = input.value.trim();
-      if (!txt) { prev.textContent = '支持「今天 / 明天 / 周五 / 3天后 / 9月20日」「22:00 / 晚上8点 / 早上八点半」「每天 / 每周 / 每两周 / 每月」「! !! !!!」'; return; }
+      if (!txt) { prev.textContent = ''; return; }
       var p = parseQuick(txt);
       var bits = [];
       bits.push('「' + p.title + '」');
@@ -641,12 +648,18 @@ var Tasks = (function () {
             : (p.repeat === 'spaced' ? 1 : 7)));
         p.due = U.fmtYMD(U.addDays(U.today(), stepDays)) + 'T22:00';
       }
-      Store.update(function (st) {
-        st.tasks.push(Store.normalize({ tasks: [{
-          title: p.title, due: p.due, priority: p.priority, repeat: p.repeat || 'none',
-          dueDom: (p.repeat === 'monthly' && U.parseDateTime(p.due)) ? U.parseDateTime(p.due).getDate() : null
-        }] }).tasks[0]);
-      }, 'task:quickadd');
+      try {
+        Store.update(function (st) {
+          st.tasks.push(Store.normalize({ tasks: [{
+            title: p.title, due: p.due, priority: p.priority, repeat: p.repeat || 'none',
+            dueDom: (p.repeat === 'monthly' && U.parseDateTime(p.due)) ? U.parseDateTime(p.due).getDate() : null
+          }] }).tasks[0]);
+        }, 'task:quickadd');
+      } catch (error) {
+        prev.textContent = error.message;
+        input.focus();
+        return;
+      }
       input.value = '';
       update();
       Toast.show('已添加「' + p.title + '」' + (p.repeat && p.repeat !== 'none' ? '（' + (REPEAT_META[p.repeat] || {}).label + '重复）' : ''), 'ok');
@@ -654,7 +667,11 @@ var Tasks = (function () {
     }
 
     input.addEventListener('input', update);
-    input.addEventListener('keydown', function (e) { if (e.key === 'Enter') submit(); });
+    input.addEventListener('keydown', function (e) {
+      if (e.key !== 'Enter' || e.isComposing) return;
+      e.preventDefault();
+      submit();
+    });
     wrap.querySelector('.quickadd__btn').addEventListener('click', submit);
     update();
     return wrap;
