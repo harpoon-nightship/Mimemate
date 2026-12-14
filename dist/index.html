@@ -121,8 +121,8 @@ code {
   gap: 13px;
 }
 
-.view--schedule,
-.view--planner { gap: 11px; }
+.view--schedule { gap: 11px; }
+.view--planner { max-width: 1280px; gap: 16px; }
 
 /* ---------- 顶栏 ---------- */
 .topbar {
@@ -241,6 +241,9 @@ code {
   padding: 16px 12px; text-align: center; color: var(--dim);
   background: var(--soft2); border: 1px dashed var(--border); border-radius: var(--radius-sm);
   font-size: 13.5px;
+}
+.empty-hint--compact {
+  padding: 12px 14px; text-align: left; font-size: 13px; line-height: 1.6;
 }
 
 .notice {
@@ -424,9 +427,23 @@ code {
 .wkbadge { display: flex; flex-direction: column; line-height: 1.3; min-width: 130px; }
 .wkbadge b { font-size: 14px; }
 .wkbadge span { font-size: 11.5px; }
-.planner__title { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
-.planner__title b { font-size: 16px; }
-.planner__title span { font-size: 12px; }
+.planner-cal {
+  background: var(--elev); border: 1px solid var(--border);
+  border-radius: var(--radius); box-shadow: var(--shadow); overflow: clip;
+}
+.planner-bar {
+  display: flex; align-items: center; justify-content: space-between;
+  gap: 10px 14px; flex-wrap: wrap;
+  padding: 12px 16px; border-bottom: 1px solid var(--border);
+}
+.planner-bar__ctrl { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.planner__title { display: flex; align-items: baseline; gap: 9px; flex-wrap: wrap; min-inline-size: 0; }
+.planner__title b { font-size: 17px; letter-spacing: -.01em; font-variant-numeric: tabular-nums; }
+.planner__meta {
+  font-size: 12px; color: var(--dim); font-variant-numeric: tabular-nums;
+  background: var(--soft2); border: 1px solid var(--border);
+  padding: 1px 8px; border-radius: 999px;
+}
 
 /* ---------- 周课表网格 ---------- */
 .wgrid__scroll {
@@ -664,78 +681,86 @@ button.nextclass { cursor: pointer; }
 .pr--p1 { color: var(--dim); }
 
 /* ---------- 月历 ---------- */
-/* ---------- 月视图（卡片式日历） ----------
-   以前是"表格 + 一条条彩色小条"，一格能塞 4 种颜色编码，看着又密又花。
-   现在：格子是圆角卡片，颜色只用一个 6px 小圆点表示，文字一律用正文色；
-   今天用实心圆日期表示，不再额外挂一个"今天"标签。 */
+/* 统一卡片化细线网格：顶栏、图例、星期行和日期格收在一张主卡里，减少视觉割裂与纵向占位 */
 .mcal__legend {
   display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px;
-  margin: 2px 0 10px; font-size: 11.5px; color: var(--dim);
+  padding: 8px 16px; font-size: 11.5px; color: var(--dim);
+  background: var(--soft2); border-bottom: 1px solid var(--border);
 }
 .mcal__legend span { display: inline-flex; align-items: center; gap: 5px; }
 .mcal__lg {
   width: 7px; height: 7px; border-radius: 50%; flex: none;
   background: var(--dot, var(--accent));
 }
-.mcal__legend-hint {
-  margin-left: 2px; padding-left: 10px; opacity: .85;
-  border-left: 1px solid var(--border);
-}
+.mcal__legend-hint { margin-inline-start: auto; opacity: .82; }
 
 .mcal { display: block; }
-.mcal__head { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; margin-bottom: 6px; }
+.mcal__head {
+  display: grid; grid-template-columns: repeat(7, minmax(0, 1fr));
+  background: var(--soft2); border-bottom: 1px solid var(--border);
+}
 .mcal__hd {
-  padding: 2px 0; text-align: center; font-size: 11.5px; font-weight: 620;
+  padding: 7px 0; text-align: center; font-size: 11.5px; font-weight: 600;
   color: var(--dim); letter-spacing: .04em;
 }
-.mcal__hd.is-weekend { opacity: .7; }
+.mcal__hd.is-weekend { opacity: .68; }
 
-.mcal__grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; }
-.mcal__cell {
-  min-height: 108px; padding: 6px 7px; cursor: pointer; overflow: hidden;
-  display: flex; flex-direction: column; gap: 1px;
-  background: var(--elev); border: 1px solid var(--border); border-radius: 10px;
-  transition: border-color .12s, box-shadow .12s;
+.mcal__grid {
+  display: grid; grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 1px; background: var(--border);
 }
-.mcal__cell:hover { border-color: color-mix(in srgb, var(--accent) 45%, var(--border)); }
+.mcal__cell {
+  min-height: 92px; padding: 6px 8px 7px; cursor: pointer; overflow: hidden;
+  display: flex; flex-direction: column; gap: 2px; min-width: 0;
+  background: var(--elev); transition: background-color .12s;
+}
+.mcal__cell:hover { background: color-mix(in srgb, var(--accent-soft) 36%, var(--elev)); }
 .mcal__cell.is-weekend { background: var(--soft2); }
-.mcal__cell.is-out { background: transparent; border-color: transparent; opacity: .38; }
-.mcal__cell.is-today { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset; }
+.mcal__cell.is-out { background: color-mix(in srgb, var(--soft2) 72%, var(--bg)); }
+.mcal__cell.is-out .mcal__top,
+.mcal__cell.is-out .mcal__items { opacity: .42; }
+.mcal__cell.is-today {
+  background: color-mix(in srgb, var(--accent-soft) 44%, var(--elev));
+  box-shadow: inset 0 2.5px 0 0 var(--accent);
+}
 
-.mcal__top { display: flex; align-items: center; gap: 5px; margin-bottom: 3px; }
+.mcal__top { display: flex; align-items: center; gap: 5px; margin-bottom: 2px; }
 .mcal__d {
   display: grid; place-items: center; flex: none;
-  width: 20px; height: 20px; margin-left: -4px; border-radius: 50%;
+  width: 22px; height: 22px; margin-left: -2px; border-radius: 50%;
   font-size: 12.5px; font-weight: 640; font-variant-numeric: tabular-nums;
 }
 .mcal__cell.is-today .mcal__d { background: var(--accent); color: var(--accent-ink); }
 .mcal__wk {
-  margin-left: auto; font-size: 9.5px; color: var(--dim);
+  margin-inline-start: auto; font-size: 10px; color: var(--dim);
+  background: var(--soft); padding: 0 5px; border-radius: 4px;
   font-variant-numeric: tabular-nums; letter-spacing: .02em;
 }
 
 .mcal__items { display: flex; flex-direction: column; gap: 1px; min-height: 0; }
 .mcal__item {
-  display: flex; align-items: center; gap: 5px; min-height: 18px; max-width: 100%;
-  margin: 0 -4px; padding: 2px 4px; border: 0; border-radius: 5px;
+  display: flex; align-items: center; gap: 4px; min-height: 19px; max-width: 100%;
+  margin: 0 -4px; padding: 1.5px 4px; border: 0; border-radius: 5px;
   background: transparent; cursor: pointer; text-align: left;
   font: inherit; font-size: 11.5px; line-height: 1.35; color: var(--text);
 }
 .mcal__item:hover { background: var(--soft); }
+.mcal__item:focus-visible { outline: 2px solid var(--accent); outline-offset: -1px; }
 .mcal__dot { width: 6px; height: 6px; border-radius: 50%; flex: none; background: var(--dot, var(--accent)); }
 .mcal__item--course { --dot: var(--c, var(--accent)); }
-.mcal__item--course .mcal__text { font-weight: 560; }
+.mcal__item--course .mcal__text { font-weight: 550; }
 .mcal__item--task { --dot: var(--warn); }
 .mcal__item--ms, .mcal__item--plan { --dot: var(--ok); }
 .mcal__item--task.is-done { opacity: .5; }
 .mcal__item--task.is-done .mcal__text { text-decoration: line-through; }
 .mcal__time {
-  flex: none; width: 30px; font-size: 10px; color: var(--dim);
+  flex: none; min-width: 28px; font-size: 10px; color: var(--dim);
   font-variant-numeric: tabular-nums; letter-spacing: -.01em;
 }
-.mcal__text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mcal__time:empty { display: none; }
+.mcal__text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .mcal__more {
-  align-self: flex-start; margin: 1px 0 0 -4px; padding: 1px 4px;
+  align-self: flex-start; margin: 1px 0 0 -4px; padding: 1px 5px;
   border: 0; border-radius: 5px; background: transparent; cursor: pointer;
   font: inherit; font-size: 10.5px; color: var(--dim); text-align: left;
 }
@@ -743,27 +768,30 @@ button.nextclass { cursor: pointer; }
 
 /* 手机上格子太窄：正文放不下，改成"点阵"—— 一天一列小圆点，点开看详情 */
 @media (max-width: 640px) {
-  .mcal__head, .mcal__grid { gap: 2px; }
-  .mcal__cell { min-height: 48px; padding: 3px 4px; border-radius: 7px; min-width: 0; }
-  .mcal__top { margin-bottom: 3px; }
-  .mcal__d { width: 16px; height: 16px; font-size: 10.5px; margin-left: -1px; }
+  .planner-bar { padding: 10px 12px; gap: 8px; }
+  .planner__title b { font-size: 15.5px; }
+  .mcal__legend { padding: 7px 12px; font-size: 10.5px; gap: 4px 10px; }
+  .mcal__legend-hint { display: none; }
+  .mcal__hd { padding: 5px 0; font-size: 11px; }
+  .mcal__cell { min-height: 48px; padding: 4px 3px; }
+  .mcal__top { margin-bottom: 3px; justify-content: center; }
+  .mcal__d { width: 18px; height: 18px; font-size: 10.5px; margin-left: 0; }
   .mcal__wk { display: none; }
-  .mcal__items { flex-direction: row; flex-wrap: wrap; gap: 2px; }
+  .mcal__items { flex-direction: row; flex-wrap: wrap; justify-content: center; gap: 2px; }
   .mcal__item { margin: 0; padding: 0; min-height: 0; min-width: 0; gap: 0; }
   .mcal__item .mcal__text, .mcal__item .mcal__time { display: none; }
   .mcal__dot { width: 5px; height: 5px; }
   .mcal__more { display: none; }
-  .mcal__legend { font-size: 10.5px; gap: 4px 10px; }
-  .mcal__legend-hint { display: none; }
 }
 
 /* ---------- 周视图卡片 ---------- */
+.wcards-wrap { padding: 12px; background: var(--soft2); }
 .wcards { display: flex; flex-direction: column; gap: 10px; }
 .wcard {
-  background: var(--elev); border: 1px solid var(--border); border-radius: var(--radius);
-  box-shadow: var(--shadow); overflow: hidden;
+  background: var(--elev); border: 1px solid var(--border); border-radius: var(--radius-sm);
+  overflow: hidden; min-width: 0;
 }
-.wcard.is-today { border-color: var(--accent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 25%, transparent), var(--shadow); }
+.wcard.is-today { border-color: var(--accent); box-shadow: inset 0 2.5px 0 0 var(--accent); }
 .wcard__head {
   display: flex; align-items: center; gap: 7px; padding: 8px 11px;
   border-bottom: 1px solid var(--border); background: var(--soft2); font-size: 13px;
@@ -797,30 +825,74 @@ button.nextclass { cursor: pointer; }
 .wcard__none { font-size: 12px; padding: 4px 2px; }
 
 /* ---------- 长期计划 ---------- */
-.plans { margin-top: 4px; }
-.plans__head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 9px; }
-.plans__head h3 { font-size: 15px; }
-.plans__list { display: grid; grid-template-columns: 1fr; gap: 9px; }
-.plan {
-  text-align: left; cursor: pointer; background: var(--elev);
-  border: 1px solid var(--border); border-left: 4px solid var(--c);
-  border-radius: var(--radius-sm); padding: 11px 12px; box-shadow: var(--shadow);
-  display: flex; flex-direction: column; gap: 6px;
+.plans { display: flex; flex-direction: column; gap: 16px; }
+.plans__section { display: flex; flex-direction: column; gap: 10px; }
+.plans__head {
+  display: flex; align-items: center; justify-content: space-between;
+  gap: 8px 12px; flex-wrap: wrap;
 }
-.plan__top { display: flex; align-items: baseline; justify-content: space-between; gap: 9px; }
-.plan__title { font-size: 14px; font-weight: 620; }
-.plan__remain { font-size: 11.5px; color: var(--dim); white-space: nowrap; }
-.plan__remain.is-over { color: var(--dim); }
-.plan__bar { height: 6px; background: var(--soft); border-radius: 4px; overflow: hidden; }
-.plan__bar span { display: block; height: 100%; background: var(--c); border-radius: 4px; }
-.plan__meta { font-size: 11.5px; }
+.plans__titlegroup { display: flex; align-items: center; gap: 8px; }
+.plans__head h3 { font-size: 15.5px; }
+.plans__count {
+  font-size: 11.5px; font-weight: 600; color: var(--dim);
+  background: var(--soft); border: 1px solid var(--border);
+  padding: 1px 8px; border-radius: 999px; font-variant-numeric: tabular-nums;
+}
+.plans__list {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr));
+  gap: 12px; align-items: start;
+}
+.plan {
+  container-type: inline-size;
+  text-align: left; background: var(--elev);
+  border: 1px solid var(--border); border-left: 4px solid var(--c);
+  border-radius: var(--radius); padding: 14px 16px; box-shadow: var(--shadow);
+  display: flex; flex-direction: column; gap: 10px; min-width: 0;
+  transition: border-color .15s;
+}
+.plan:hover { border-color: color-mix(in srgb, var(--c) 38%, var(--border)); }
+.plan--tree { grid-column: 1 / -1; }
+.plan__head {
+  display: flex; align-items: center; justify-content: space-between;
+  gap: 8px 14px; flex-wrap: wrap; cursor: pointer;
+}
+.plan__head-main {
+  display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+  min-width: 0; flex: 1 1 200px;
+}
+.plan__type {
+  font-size: 11px; font-weight: 650; padding: 2px 8px; border-radius: 999px;
+  background: color-mix(in srgb, var(--c) 14%, var(--elev));
+  color: color-mix(in srgb, var(--c) 76%, var(--text));
+  border: 1px solid color-mix(in srgb, var(--c) 26%, transparent);
+  white-space: nowrap; flex: none;
+}
+.plan__title { font-size: 15.5px; font-weight: 680; line-height: 1.3; overflow-wrap: anywhere; }
+.plan__head-side { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.plan__remain {
+  font-size: 11.5px; color: var(--dim); white-space: nowrap;
+  background: var(--soft2); border: 1px solid var(--border);
+  padding: 2px 7px; border-radius: 6px;
+}
+.plan__remain.is-over { color: var(--dim); opacity: .78; }
+.plan__stat {
+  font-size: 12px; font-weight: 600; color: var(--dim);
+  font-variant-numeric: tabular-nums; white-space: nowrap;
+}
+.plan__edit { padding: 4px 10px; font-size: 12px; min-height: 28px; }
+.plan__bar { height: 5px; background: var(--soft); border-radius: 999px; overflow: hidden; }
+.plan__bar span { display: block; height: 100%; background: var(--c); border-radius: inherit; transition: width .22s ease; }
+.plan__sub { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 12px; line-height: 1.5; }
+.plan__range { font-variant-numeric: tabular-nums; }
 
 .mseditor { margin-top: 12px; border-top: 1px dashed var(--border); padding-top: 10px; }
 .mseditor__head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; font-size: 13px; }
 .mseditor__list { display: flex; flex-direction: column; gap: 7px; }
-.msrow { display: grid; grid-template-columns: auto 1fr auto auto; gap: 6px; align-items: center; }
-.msrow input[type="checkbox"] { width: 17px; height: 17px; accent-color: var(--accent); }
-.msrow__date { width: 132px; }
+.msrow { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.msrow input[type="checkbox"] { width: 17px; height: 17px; accent-color: var(--accent); flex: none; }
+.msrow__title { flex: 1 1 160px; }
+.msrow__kids { font-size: 11.5px; white-space: nowrap; }
+.msrow__date { width: 132px; flex: none; }
 .msrow__del { width: 30px; height: 30px; }
 
 .daysheet__sub { font-size: 12px; margin-bottom: 8px; }
@@ -951,11 +1023,10 @@ button.nextclass { cursor: pointer; }
   .field--wide { grid-column: 1 / -1; }
   .statgrid { grid-template-columns: repeat(4, 1fr); }
   .statgrid--4 { grid-template-columns: repeat(4, 1fr); }
-  .plans__list { grid-template-columns: 1fr 1fr; }
   .modal-root { align-items: center; padding: 24px; }
   .modal { max-width: 620px; border-radius: 18px; max-height: 88vh; }
   .modal__foot .btn { flex: 0 0 auto; }
-  .wcards { display: grid; grid-template-columns: repeat(2, 1fr); }
+  .wcards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
 @media (min-width: 900px) {
@@ -973,8 +1044,7 @@ button.nextclass { cursor: pointer; }
   .wcards { grid-template-columns: repeat(7, minmax(0, 1fr)); }
   .wcard__course { grid-template-columns: 1fr; }
   .wcard__loc { grid-column: 1; }
-  .mcal__cell { min-height: 108px; }
-  .plans__list { grid-template-columns: repeat(3, 1fr); }
+  .mcal__cell { min-height: 92px; }
   .formgrid--2 { grid-template-columns: 1fr 1fr; }
 }
 
@@ -1333,56 +1403,98 @@ button.nextclass { cursor: pointer; }
 }
 .synccard__hint { margin-top: 8px; font-size: 12px; line-height: 1.55; }
 
-/* ---- 目标树（由果推因）：缩进 + 勾选 + 父节点进度 ---- */
-.gtree { margin-top: 6px; }
+/* ---- 目标树（由果推因）：卡片内分组网格 + 勾选 + 父节点进度 ---- */
+.gtree { margin-top: 2px; }
+.gtree--groups {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
+  gap: 10px;
+}
+.gtree__group {
+  background: var(--soft2); border: 1px solid var(--border); border-radius: 10px;
+  padding: 10px 12px; display: flex; flex-direction: column; gap: 6px; min-width: 0;
+}
+.gtree__group.is-all {
+  background: color-mix(in srgb, var(--ok-soft) 45%, var(--elev));
+  border-color: color-mix(in srgb, var(--ok) 32%, var(--border));
+}
+.gtree__children {
+  display: flex; flex-direction: column; gap: 3px;
+  padding-top: 6px; border-top: 1px dashed var(--border);
+}
+.gtree--flat { display: flex; flex-direction: column; gap: 4px; }
 .gtree__row {
-  display: flex; align-items: center; gap: 6px;
-  padding: 2px 0 2px calc(var(--d) * 16px);
-  font-size: 13px;
+  display: flex; align-items: center; gap: 8px;
+  min-height: 26px; padding: 1px 0; font-size: 13px; line-height: 1.45; min-width: 0;
 }
+.gtree__row.is-parent .gtree__title { font-weight: 630; font-size: 13.5px; color: var(--text); }
+.gtree__row.is-child { padding-inline-start: 2px; font-size: 12.5px; }
 .gtree__check {
-  flex: none; width: 24px; height: 24px; min-width: 24px;
-  display: flex; align-items: center; justify-content: center;
-  border: 1.5px solid var(--border); border-radius: 6px;
-  background: var(--elev); color: var(--ok-ink, #17885b);
-  font-size: 14px; font-weight: 700; cursor: pointer;
+  flex: none; min-width: 24px; min-height: 24px; width: 24px; height: 24px; padding: 0;
+  display: grid; place-items: center;
+  border: 1.5px solid var(--border); border-radius: 7px;
+  background: var(--elev); color: var(--ok);
+  font-size: 13px; font-weight: 700; cursor: pointer;
+  transition: border-color .12s, background-color .12s;
 }
-.gtree__check.is-done { background: var(--ok-soft, #e3f5ec); border-color: var(--ok-ink, #17885b); }
-.gtree__title { flex: 1 1 auto; min-width: 0; }
+.gtree__check:hover { border-color: var(--accent); }
+.gtree__check:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.gtree__check.is-done {
+  background: var(--ok-soft); border-color: var(--ok); color: var(--ok);
+  opacity: 1; text-decoration: none;
+}
+@media (pointer: coarse) {
+  .gtree__check { min-width: 28px; min-height: 28px; width: 28px; height: 28px; }
+}
+.gtree__title { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
 .gtree__title.is-done { color: var(--dim); text-decoration: line-through; }
-.gtree__pr { flex: none; font-size: 12px; font-variant-numeric: tabular-nums; }
-.plans__headbtns { display: flex; gap: 8px; flex-wrap: wrap; }
+.gtree__date { flex: none; font-size: 11.5px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.gtree__pr {
+  flex: none; font-size: 11px; font-weight: 620; padding: 1px 6px; border-radius: 999px;
+  background: var(--soft); color: var(--dim); font-variant-numeric: tabular-nums;
+}
+.gtree__pr.is-all { background: var(--ok-soft); color: var(--ok); }
+.plans__headbtns { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
 
 /* ---- 科目目标弹窗 ---- */
 .cgoal__grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; margin-top: 8px; }
 .cgoal__out {
   margin: 12px 0 6px; padding: 12px 14px; border-radius: 10px;
   background: var(--soft2); border: 1px solid var(--border);
-  font-size: 15px; font-weight: 620; text-align: center;
+  font-size: 15px; font-weight: 640; text-align: center;
 }
-.cgoal__out.is-need { color: var(--accent-ink, #2b4fbf); }
-.cgoal__out.is-ok { color: var(--ok-ink, #17885b); }
-.cgoal__out.is-bad { color: var(--danger-ink, #b3342b); }
+.cgoal__out.is-need { color: var(--accent); }
+.cgoal__out.is-ok { color: var(--ok); }
+.cgoal__out.is-bad { color: var(--danger-ink); }
 @media (max-width: 560px) { .cgoal__grid { grid-template-columns: 1fr; } }
 
-/* ---- 科目目标列表 ---- */
+/* ---- 科目目标面板与列表 ---- */
+.goals-panel__headtext { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+.goals-panel__sub { font-size: 12px; }
 .goals__list { display: flex; flex-direction: column; gap: 8px; }
 .goals__row {
-  display: grid; grid-template-columns: minmax(90px, 1fr) auto auto auto;
-  gap: 10px; align-items: center;
-  padding: 9px 12px; border: 1px solid var(--border); border-radius: 10px;
+  display: grid; grid-template-columns: minmax(140px, 1fr) auto auto;
+  gap: 8px 14px; align-items: center;
+  padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px;
   background: var(--soft2);
 }
-.goals__name { font-weight: 620; }
-.goals__nums { font-size: 12px; font-variant-numeric: tabular-nums; }
-.goals__need { font-size: 13px; font-weight: 600; }
-.goals__need.is-need { color: var(--accent-ink, #2b4fbf); }
-.goals__need.is-ok { color: var(--ok-ink, #17885b); }
-.goals__need.is-bad { color: var(--danger-ink, #b3342b); }
-.goals__ops { display: flex; gap: 6px; }
+.goals__main { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.goals__name { font-size: 13.5px; font-weight: 630; overflow-wrap: anywhere; }
+.goals__nums { font-size: 11.5px; font-variant-numeric: tabular-nums; }
+.goals__need { font-size: 13px; font-weight: 630; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.goals__need.is-need { color: var(--accent); }
+.goals__need.is-ok { color: var(--ok); }
+.goals__need.is-bad { color: var(--danger-ink); }
+.goals__ops { display: flex; gap: 4px; }
+.goals__ops .btn {
+  border: 0; background: transparent; color: var(--dim);
+  padding: 3px 8px; font-size: 12.5px; border-radius: 7px; box-shadow: none;
+}
+.goals__ops .btn:hover { color: var(--accent); background: var(--accent-soft); }
+.goals__ops .btn--danger-ghost:hover { color: var(--danger); background: var(--danger-soft); }
 @media (max-width: 700px) {
-  .goals__row { grid-template-columns: 1fr; gap: 4px; }
-  .goals__ops { justify-content: flex-start; }
+  .goals__row { grid-template-columns: 1fr; gap: 6px; }
+  .goals__need { white-space: normal; }
+  .goals__ops { justify-content: flex-end; }
 }
 
 /* ==========================================================================
@@ -2120,7 +2232,7 @@ var U = (function () {
     return 0;
   }
 
-  var localRelease = { version: '2026.12.14+165', builtAt: Number('1797264253587') };
+  var localRelease = { version: '2026.12.14+167', builtAt: Number('1797265502312') };
 
   function compareRelease(a, b) {
     var order = compareVersion(a.version, b.version);
@@ -10049,9 +10161,9 @@ var Planner = (function () {
       if (!cur || !cur[path[i]]) return false;
       if (i === path.length - 1) {
         cur[path[i]].done = done;
-        if (!done) {
-          /* 取消子项时，父节点必须跟着变回未完成（它是自动算的） */
-          (cur[path[i]].children || []).forEach(function (k) { setAllDone(k, false); });
+        if (Array.isArray(cur[path[i]].children) && cur[path[i]].children.length) {
+          /* 勾选或取消父节点时，同步其下所有子动作，避免 syncTree 立刻覆盖回旧状态 */
+          cur[path[i]].children.forEach(function (k) { setAllDone(k, !!done); });
         }
       } else {
         cur = cur[path[i]].children || [];
@@ -10073,16 +10185,50 @@ var Planner = (function () {
       var p = path.concat([i]);
       var kids = Array.isArray(n.children) ? n.children : [];
       var pr = kids.length ? treeProgress(kids) : null;
-      var row = '<div class="gtree__row" style="--d:' + depth + '">' +
+      var row = '<div class="gtree__row' + (depth === 0 && kids.length ? ' is-parent' : (depth > 0 ? ' is-child' : '')) + '" style="--d:' + depth + '">' +
         '<button type="button" class="gtree__check' + (n.done ? ' is-done' : '') + '" ' +
         'data-gtoggle="' + U.esc(plan.id) + '|' + p.join('.') + '" ' +
-        'aria-label="' + (n.done ? '取消完成' : '标记完成') + '">' + (n.done ? '✓' : '') + '</button>' +
+        'aria-pressed="' + (n.done ? 'true' : 'false') + '" ' +
+        'aria-label="' + U.esc((n.done ? '取消完成：' : '标记完成：') + n.title) + '">' + (n.done ? '✓' : '') + '</button>' +
         '<span class="gtree__title' + (n.done ? ' is-done' : '') + '">' + U.esc(n.title) + '</span>' +
-        (kids.length ? '<span class="gtree__pr dim">' + pr.done + '/' + pr.total + '</span>' : '') +
+        (n.date && !kids.length ? '<span class="gtree__date dim">' + U.esc(n.date) + '</span>' : '') +
+        (kids.length ? '<span class="gtree__pr' + (pr.done === pr.total && pr.total > 0 ? ' is-all' : '') + '">' + pr.done + '/' + pr.total + '</span>' : '') +
         '</div>';
       if (kids.length) row += treeHTML(plan, kids, depth + 1, p);
       return row;
     }).join('');
+  }
+
+  function hasNestedMilestones(nodes) {
+    return (nodes || []).some(function (n) {
+      return Array.isArray(n.children) && n.children.length > 0;
+    });
+  }
+
+  /** 卡片内目标树：有子项时按顶层条件分组排成网格，避免长竖条；扁平里程碑直接列表展示 */
+  function renderPlanTree(plan) {
+    var nodes = plan.milestones || [];
+    if (!nodes.length) return '';
+    if (!hasNestedMilestones(nodes)) {
+      return '<div class="gtree gtree--flat" data-gtree="' + U.esc(plan.id) + '">' +
+        treeHTML(plan, nodes, 0, []) + '</div>';
+    }
+    var groups = nodes.map(function (n, i) {
+      var kids = Array.isArray(n.children) ? n.children : [];
+      var pr = kids.length ? treeProgress(kids) : { done: n.done ? 1 : 0, total: 1 };
+      var allDone = pr.total > 0 && pr.done === pr.total;
+      var headRow = '<div class="gtree__row is-parent" style="--d:0">' +
+        '<button type="button" class="gtree__check' + (n.done ? ' is-done' : '') + '" ' +
+        'data-gtoggle="' + U.esc(plan.id) + '|' + i + '" ' +
+        'aria-pressed="' + (n.done ? 'true' : 'false') + '" ' +
+        'aria-label="' + U.esc((n.done ? '取消完成：' : '标记完成：') + n.title) + '">' + (n.done ? '✓' : '') + '</button>' +
+        '<span class="gtree__title' + (n.done ? ' is-done' : '') + '">' + U.esc(n.title) + '</span>' +
+        (kids.length ? '<span class="gtree__pr' + (allDone ? ' is-all' : '') + '">' + pr.done + '/' + pr.total + '</span>' : '') +
+        '</div>';
+      var bodyRows = kids.length ? '<div class="gtree__children">' + treeHTML(plan, kids, 1, [i]) + '</div>' : '';
+      return '<div class="gtree__group' + (allDone ? ' is-all' : '') + '">' + headRow + bodyRows + '</div>';
+    }).join('');
+    return '<div class="gtree gtree--groups" data-gtree="' + U.esc(plan.id) + '">' + groups + '</div>';
   }
 
   /** 国家奖学金模板：一份真实可用的"由果推因"样例 */
@@ -10160,19 +10306,81 @@ var Planner = (function () {
   function render(container) {
     host = container;
     host.innerHTML =
-      '<div class="viewhead">' +
-      '<div class="segmented" role="tablist">' +
-      '<button type="button" class="segmented__btn' + (state.mode === 'month' ? ' is-on' : '') + '" data-mode="month">月视图</button>' +
-      '<button type="button" class="segmented__btn' + (state.mode === 'week' ? ' is-on' : '') + '" data-mode="week">周视图</button>' +
-      '</div>' +
+      '<section class="planner-cal">' +
+      '<div class="planner-bar">' +
+      '<div class="planner__title"></div>' +
+      '<div class="planner-bar__ctrl">' +
       '<div class="viewhead__nav">' +
       '<button type="button" class="iconbtn" data-nav="-1" aria-label="上一页">‹</button>' +
       '<button type="button" class="btn btn--ghost btn--sm" data-nav="0">今天</button>' +
       '<button type="button" class="iconbtn" data-nav="1" aria-label="下一页">›</button>' +
-      '</div></div>' +
-      '<div class="planner__title"></div>' +
+      '</div>' +
+      '<div class="segmented" role="tablist" aria-label="日历视图切换">' +
+      '<button type="button" role="tab" aria-selected="' + (state.mode === 'month' ? 'true' : 'false') + '" class="segmented__btn' + (state.mode === 'month' ? ' is-on' : '') + '" data-mode="month">月视图</button>' +
+      '<button type="button" role="tab" aria-selected="' + (state.mode === 'week' ? 'true' : 'false') + '" class="segmented__btn' + (state.mode === 'week' ? ' is-on' : '') + '" data-mode="week">周视图</button>' +
+      '</div></div></div>' +
       '<div class="planner__body"></div>' +
+      '</section>' +
       '<div class="plans"></div>';
+
+    if (!host.__plannerDelegated) {
+      host.__plannerDelegated = true;
+      host.addEventListener('click', function (e) {
+        var gt = e.target.closest('[data-gtoggle]');
+        if (gt) {
+          e.stopPropagation();
+          var parts = String(gt.dataset.gtoggle).split('|');
+          var path = parts[1].split('.').map(Number);
+          var plan = Store.planById(parts[0]);
+          if (plan) {
+            var nodes = U.clone(plan.milestones || []);
+            var cur = nodes, wasDone = false;
+            for (var qi = 0; qi < path.length; qi++) {
+              if (!cur[path[qi]]) { cur = null; break; }
+              if (qi === path.length - 1) wasDone = !!cur[path[qi]].done;
+              cur = cur[path[qi]].children || [];
+            }
+            setNodeDone(nodes, path, !wasDone);
+            Store.update(function (s) {
+              var pl = (s.plans || []).filter(function (x) { return x.id === plan.id; })[0];
+              if (pl) pl.milestones = nodes;
+            }, 'milestone:toggle');
+            App.render();
+          }
+          return;
+        }
+        if (e.target.closest('[data-course-goal]')) { openCourseGoal(); return; }
+        if (e.target.closest('[data-gx-template]')) { makeTemplatePlan(); return; }
+        if (e.target.closest('[data-add-plan]')) { openPlanEditor(null); return; }
+        var editBtn = e.target.closest('[data-edit-plan]');
+        if (editBtn) {
+          openPlanEditor(Store.planById(editBtn.dataset.editPlan));
+          return;
+        }
+        var planHead = e.target.closest('.plan__head');
+        if (planHead && !e.target.closest('button, a, input')) {
+          var card = planHead.closest('.plan');
+          if (card) openPlanEditor(Store.planById(card.dataset.id));
+          return;
+        }
+        var ge = e.target.closest('[data-goal-edit]');
+        if (ge) {
+          var g1 = Store.goals().filter(function (x) { return x.id === ge.dataset.goalEdit; })[0];
+          if (g1) openCourseGoal(g1);
+          return;
+        }
+        var gd = e.target.closest('[data-goal-del]');
+        if (gd) {
+          var g2 = Store.goals().filter(function (x) { return x.id === gd.dataset.goalDel; })[0];
+          Modal.confirm({
+            title: '删除科目目标', okText: '删除', danger: true,
+            html: '<p>删掉「' + U.esc(g2 ? g2.courseName : '') + '」的目标？（不影响课表和任务）</p>',
+            onOk: function () { Store.removeGoal(gd.dataset.goalDel); App.render(); Toast.show('已删除', 'ok'); }
+          });
+          return;
+        }
+      });
+    }
 
     host.querySelectorAll('[data-mode]').forEach(function (b) {
       b.addEventListener('click', function () {
@@ -10199,30 +10407,27 @@ var Planner = (function () {
   }
 
   /* ---- 科目目标面板：每门课一条，点「改」编辑 ----
-     必须等 renderPlans() 把 [data-goalpanel] 建出来之后再填内容。
-     这段填内容的代码以前写在 renderMonth() 里，而 renderMonth() 比 renderPlans() 先跑，
-     querySelector 必然拿到 null 就直接 return —— 面板永远空白，
-     连"还没设科目目标"的空状态提示都不显示（已用无头浏览器实测）。 */
+     必须等 renderPlans() 把 [data-goalpanel] 建出来之后再填内容。 */
   function renderGoalPanel() {
     var box = host.querySelector('[data-goalpanel]');
     if (!box) return;
     var goals = Store.goals();
     if (!goals.length) {
-      box.innerHTML = '<div class="empty-hint">还没设科目目标。点上面「+ 科目目标」，' +
-        '按每门课各自的权重（平时/期末）填一下 —— 它会告诉你期末至少要考多少分。</div>';
+      box.innerHTML = '<div class="empty-hint empty-hint--compact">还没设科目目标。点右上角「+ 科目目标」，' +
+        '按平时和期末权重算一下期末至少要考多少分。</div>';
       return;
     }
     box.innerHTML = '<div class="goals__list">' + goals.map(function (g) {
       var r = needFinal(g.target, g.midWeight, g.midScore, g.finWeight);
       var cls = r.ok ? (r.reason === 'safe' ? 'is-ok' : 'is-need') : 'is-bad';
       return '<div class="goals__row" data-goal="' + U.esc(g.id) + '">' +
-        '<div class="goals__name">' + U.esc(g.courseName) + '</div>' +
+        '<div class="goals__main"><div class="goals__name">' + U.esc(g.courseName) + '</div>' +
         '<div class="goals__nums dim">平时 ' + g.midWeight + '% × ' + g.midScore +
-        ' · 期末 ' + g.finWeight + '% · 目标 ' + g.target + '</div>' +
+        ' · 期末 ' + g.finWeight + '% · 目标 ' + g.target + ' 分</div></div>' +
         '<div class="goals__need ' + cls + '">' + U.esc(r.text) + '</div>' +
         '<div class="goals__ops">' +
-        '<button type="button" class="btn btn--ghost btn--sm" data-goal-edit="' + U.esc(g.id) + '">改</button>' +
-        '<button type="button" class="btn btn--danger-ghost btn--sm" data-goal-del="' + U.esc(g.id) + '">删</button>' +
+        '<button type="button" class="btn btn--ghost btn--sm" data-goal-edit="' + U.esc(g.id) + '" aria-label="编辑科目目标：' + U.esc(g.courseName) + '">改</button>' +
+        '<button type="button" class="btn btn--danger-ghost btn--sm" data-goal-del="' + U.esc(g.id) + '" aria-label="删除科目目标：' + U.esc(g.courseName) + '">删</button>' +
         '</div></div>';
     }).join('') + '</div>';
   }
@@ -10238,7 +10443,7 @@ var Planner = (function () {
 
     host.querySelector('.planner__title').innerHTML =
       '<b>' + a.getFullYear() + ' 年 ' + (a.getMonth() + 1) + ' 月</b>' +
-      '<span class="dim">' + U.esc(s.studentName || '') + ' 第 ' + Store.currentWeek() + ' 周 / 共 ' + s.totalWeeks + ' 周</span>';
+      '<span class="planner__meta">' + (s.studentName ? U.esc(s.studentName) + ' · ' : '') + '第 ' + Store.currentWeek() + ' / ' + s.totalWeeks + ' 周</span>';
 
     var head = U.DAY_NAMES.map(function (n, i) {
       return '<div class="mcal__hd' + ((i >= 5) ? ' is-weekend' : '') + '">' + n + '</div>';
@@ -10282,14 +10487,12 @@ var Planner = (function () {
           items.push('<button type="button" class="mcal__item mcal__item--plan" data-open-plan="' + U.esc(p.id) +
             '" title="' + U.esc(p.title) + '">' +
             '<i class="mcal__dot"></i>' +
-            '<span class="mcal__time"></span>' +
-            '<span class="mcal__text">' + TYPE_META[p.type].icon + ' ' + U.esc(p.title) + '</span></button>');
+            '<span class="mcal__text">' + U.esc(p.title) + '</span></button>');
         } else {
           ms.forEach(function (m) {
             items.push('<button type="button" class="mcal__item mcal__item--ms" data-open-plan="' + U.esc(p.id) +
               '" title="' + U.esc(m.title) + '（' + U.esc(p.title) + '）">' +
               '<i class="mcal__dot"></i>' +
-              '<span class="mcal__time"></span>' +
               '<span class="mcal__text">' + U.esc(m.title) + '</span></button>');
           });
         }
@@ -10321,100 +10524,6 @@ var Planner = (function () {
       '<div class="mcal"><div class="mcal__head">' + head + '</div>' +
       '<div class="mcal__grid">' + cells + '</div></div>';
 
-    /* 规划页统一委托：面板上的按钮不在 .planner__body 里，挂在 host 上才点得到 */
-
-
-    if (!host.__plannerDelegated) {
-
-
-      host.__plannerDelegated = true;
-
-
-      host.addEventListener('click', function (e) {
-
-
-        var gt = e.target.closest('[data-gtoggle]');
-    if (gt) {
-      var parts = String(gt.dataset.gtoggle).split('|');
-      var path = parts[1].split('.').map(Number);
-      var plan = Store.planById(parts[0]);
-      if (plan) {
-        var nodes = plan.milestones || [];
-        var cur = nodes, wasDone = false;
-        for (var qi = 0; qi < path.length; qi++) {
-          if (!cur[path[qi]]) { cur = null; break; }
-          if (qi === path.length - 1) wasDone = !!cur[path[qi]].done;
-          cur = cur[path[qi]].children || [];
-        }
-        setNodeDone(nodes, path, !wasDone);
-        Store.update(function (s) {
-          var pl = (s.plans || []).filter(function (x) { return x.id === plan.id; })[0];
-          if (pl) pl.milestones = nodes;
-        }, 'milestone:toggle');
-        App.render();
-      }
-      return;
-    }
-    if (e.target.closest('[data-course-goal]')) { openCourseGoal(); return; }
-
-
-        if (e.target.closest('[data-gx-template]')) { makeTemplatePlan(); return; }
-
-
-        var ge = e.target.closest('[data-goal-edit]');
-
-
-        if (ge) {
-
-
-          var g1 = Store.goals().filter(function (x) { return x.id === ge.dataset.goalEdit; })[0];
-
-
-          if (g1) openCourseGoal(g1);
-
-
-          return;
-
-
-        }
-
-
-        var gd = e.target.closest('[data-goal-del]');
-
-
-        if (gd) {
-
-
-          var g2 = Store.goals().filter(function (x) { return x.id === gd.dataset.goalDel; })[0];
-
-
-          Modal.confirm({
-
-
-            title: '删除科目目标', okText: '删除',
-
-
-            html: '<p>删掉「' + U.esc(g2 ? g2.courseName : '') + '」的目标？（不影响课表和任务）</p>',
-
-
-            onOk: function () { Store.removeGoal(gd.dataset.goalDel); App.render(); Toast.show('已删除', 'ok'); }
-
-
-          });
-
-
-          return;
-
-
-        }
-
-
-      });
-
-
-    }
-
-
     var body = host.querySelector('.planner__body');
     body.addEventListener('click', function (e) {
       var c = e.target.closest('[data-open-course]');
@@ -10439,7 +10548,7 @@ var Planner = (function () {
 
     host.querySelector('.planner__title').innerHTML =
       '<b>' + U.fmtMD(mon) + ' — ' + U.fmtMD(U.addDays(mon, 6)) + '</b>' +
-      '<span class="dim">第 ' + weekNo + ' 周 · 共 ' + s.totalWeeks + ' 周</span>';
+      '<span class="planner__meta">第 ' + weekNo + ' / ' + s.totalWeeks + ' 周</span>';
 
     var cols = '';
     for (var i = 0; i < 7; i++) {
@@ -10486,34 +10595,10 @@ var Planner = (function () {
         '</div>';
     }
 
-    host.querySelector('.planner__body').innerHTML = '<div class="wcards">' + cols + '</div>';
+    host.querySelector('.planner__body').innerHTML = '<div class="wcards-wrap"><div class="wcards">' + cols + '</div></div>';
 
     var body = host.querySelector('.planner__body');
     body.addEventListener('click', function (e) {
-      if (e.target.closest('[data-gx-template]')) {
-        var tpl = gongxueTemplate();
-        Modal.confirm({
-          title: '创建国奖目标',
-          okText: '创建',
-          html: '<p>会新建一个「拿到国家奖学金」的计划，并拆好 5 个条件、13 个具体动作。</p>' +
-            '<p class="dim">这就是"由果推因"：从目标倒推要成立什么、再倒推要做什么。' +
-            '你可以在这个基础上改（加自己的条件、删不相关的）。</p>',
-          onOk: function () {
-            var id = U.uid('p');
-            Store.update(function (s) {
-              s.plans = s.plans || [];
-              s.plans.push({
-                id: id, title: '拿到国家奖学金', type: 'goal', courseId: null,
-                start: '', end: '', color: Store.PALETTE[4], note: '',
-                milestones: tpl.milestones
-              });
-            }, 'plan:template');
-            Toast.show('已创建，往下看「长期计划」', 'ok', 4000);
-            render(host);
-          }
-        });
-        return;
-      }
       var c = e.target.closest('[data-open-course]');
       if (c) { Courses.openEditor(Store.courseById(c.dataset.openCourse)); return; }
       var p = e.target.closest('[data-open-plan]');
@@ -10604,36 +10689,51 @@ var Planner = (function () {
     });
 
     var listHTML = plans.length ? plans.map(function (p) {
-      var pr = planProgress(p);
+      var nested = hasNestedMilestones(p.milestones);
+      var pr = nested ? treeProgress(p.milestones) : planProgress(p);
+      var pct = pr.total ? Math.round(pr.done / pr.total * 100) : 0;
       var remain = planRemainText(p);
-      return '<button type="button" class="plan" data-id="' + U.esc(p.id) + '" style="--c:' + p.color + '">' +
-        '<div class="plan__top"><span class="plan__title">' + TYPE_META[p.type].icon + ' ' + U.esc(p.title) + '</span>' +
-        '<span class="plan__remain' + (/已结束/.test(remain) ? ' is-over' : '') + '">' + U.esc(remain) + '</span></div>' +
-        '<div class="plan__bar"><span style="width:' + pr.pct + '%"></span></div>' +
-        '<div class="plan__meta dim">里程碑 ' + pr.done + '/' + pr.total +
-      (p.milestones && p.milestones.length
-        ? '<div class="gtree" data-gtree="' + U.esc(p.id) + '">' + treeHTML(p, p.milestones) + '</div>'
-        : '') +
-        (p.start ? ' · ' + U.fmtDateTime(p.start) + ' → ' + U.fmtDateTime(p.end) : '') + '</div>' +
-        '</button>';
-    }).join('') : '<div class="empty-hint">还没有长期计划。把「期末复习」「课程设计」「六级冲刺」这类目标加进来，再拆成里程碑。</div>';
+      var meta = TYPE_META[p.type] || TYPE_META.other;
+      var range = p.start ? (U.fmtMD(U.parseDateTime(p.start)) + (p.end ? ' — ' + U.fmtMD(U.parseDateTime(p.end)) : '')) : '';
+      return '<article class="plan' + (nested ? ' plan--tree' : '') + '" data-id="' + U.esc(p.id) + '" style="--c:' + p.color + '">' +
+        '<header class="plan__head">' +
+        '<div class="plan__head-main">' +
+        '<span class="plan__type">' + U.esc(meta.label) + '</span>' +
+        '<h4 class="plan__title">' + U.esc(p.title) + '</h4>' +
+        '</div>' +
+        '<div class="plan__head-side">' +
+        (remain ? '<span class="plan__remain' + (/已结束/.test(remain) ? ' is-over' : '') + '">' + U.esc(remain) + '</span>' : '') +
+        '<span class="plan__stat">' + (pr.total ? pr.done + '/' + pr.total + ' · ' + pct + '%' : '无里程碑') + '</span>' +
+        '<button type="button" class="btn btn--ghost btn--sm plan__edit" data-edit-plan="' + U.esc(p.id) + '" aria-label="编辑计划：' + U.esc(p.title) + '">编辑</button>' +
+        '</div></header>' +
+        '<div class="plan__bar" aria-hidden="true"><span style="width:' + pct + '%"></span></div>' +
+        (range || p.note ? '<div class="plan__sub dim">' +
+          (range ? '<span class="plan__range">' + U.esc(range) + '</span>' : '') +
+          (p.note ? '<span class="plan__note">' + U.esc(p.note) + '</span>' : '') +
+          '</div>' : '') +
+        renderPlanTree(p) +
+        '</article>';
+    }).join('') : '<div class="empty-hint empty-hint--compact">还没有长期计划。把「期末复习」「课程设计」「六级冲刺」这类目标加进来，再拆成里程碑。</div>';
 
     hostEl.innerHTML =
-      '<section class="panel"><div class="panel__head"><h3>科目目标（每门课可以不一样）</h3></div>' +
-      '<div data-goalpanel></div></section>' +
-      '<div class="plans__head"><h3>长期计划</h3>' +
-      '<div class="plans__headbtns">' +
-      '<button type="button" class="btn btn--ghost btn--sm" data-gx-template>+ 国家奖学金模板</button>' +
-      '<button type="button" class="btn btn--ghost btn--sm" data-course-goal>+ 科目目标</button>' +
-      '<button type="button" class="btn btn--primary btn--sm" data-new-plan>+ 新计划</button>' +
+      '<section class="plans__section">' +
+      '<div class="plans__head">' +
+      '<div class="plans__titlegroup"><h3>长期计划</h3>' +
+      (plans.length ? '<span class="plans__count">' + plans.length + ' 项</span>' : '') +
       '</div>' +
-      '<button type="button" class="btn btn--primary btn--sm" data-add-plan>+ 新建计划</button></div>' +
-      '<div class="plans__list">' + listHTML + '</div>';
-
-    hostEl.querySelector('[data-add-plan]').addEventListener('click', function () { openPlanEditor(null); });
-    hostEl.querySelectorAll('.plan').forEach(function (el) {
-      el.addEventListener('click', function () { openPlanEditor(Store.planById(el.dataset.id)); });
-    });
+      '<div class="plans__headbtns">' +
+      '<button type="button" class="btn btn--ghost btn--sm" data-gx-template>+ 国奖模板</button>' +
+      '<button type="button" class="btn btn--primary btn--sm" data-add-plan>+ 新建计划</button>' +
+      '</div></div>' +
+      '<div class="plans__list">' + listHTML + '</div>' +
+      '</section>' +
+      '<section class="panel goals-panel">' +
+      '<div class="panel__head">' +
+      '<div class="goals-panel__headtext"><h3>科目目标</h3>' +
+      '<span class="goals-panel__sub dim">按每门课平时/期末权重反推期末最低分</span></div>' +
+      '<button type="button" class="btn btn--ghost btn--sm" data-course-goal>+ 科目目标</button>' +
+      '</div>' +
+      '<div data-goalpanel></div></section>';
   }
 
   /* ---------- 计划编辑器 ---------- */
@@ -10660,12 +10760,14 @@ var Planner = (function () {
       return { value: c.id, label: c.name };
     }));
 
-    function msRow(m) {
+    function msRow(m, idx) {
       m = m || { title: '', date: '', done: false };
-      return '<div class="msrow" data-ms>' +
+      var hasKids = Array.isArray(m.children) && m.children.length > 0;
+      return '<div class="msrow" data-ms' + (typeof idx === 'number' ? ' data-ms-idx="' + idx + '"' : '') + '>' +
         '<input type="checkbox" class="msrow__done"' + (m.done ? ' checked' : '') + ' aria-label="已完成">' +
         '<input type="text" class="input msrow__title" placeholder="里程碑内容" value="' + U.esc(m.title) + '">' +
-        '<input type="date" class="input msrow__date" value="' + U.esc(m.date) + '">' +
+        (hasKids ? '<span class="msrow__kids dim">' + m.children.length + ' 项子动作</span>' : '') +
+        '<input type="date" class="input msrow__date" value="' + U.esc(m.date || '') + '">' +
         '<button type="button" class="iconbtn msrow__del" aria-label="删除里程碑">✕</button>' +
         '</div>';
     }
@@ -10712,11 +10814,16 @@ var Planner = (function () {
             modal.root.querySelectorAll('[data-ms]').forEach(function (row) {
               var title = row.querySelector('.msrow__title').value.trim();
               if (!title) return;
-              milestones.push({
+              var item = {
                 title: title,
                 date: row.querySelector('.msrow__date').value || '',
                 done: row.querySelector('.msrow__done').checked
-              });
+              };
+              var idxAttr = row.getAttribute('data-ms-idx');
+              if (idxAttr !== null && p.milestones[+idxAttr] && Array.isArray(p.milestones[+idxAttr].children) && p.milestones[+idxAttr].children.length) {
+                item.children = U.clone(p.milestones[+idxAttr].children);
+              }
+              milestones.push(item);
             });
             var rec = {
               id: p.id, title: String(v.title).trim(), type: v.type,
@@ -12851,7 +12958,7 @@ var Settings = (function () {
 
       section('help', '帮助与版本') +
       '<p>先在「学期与显示」填写开学日期，再从「课表」导入课程。</p>' +
-      '<p class="dim">版本 <b data-ver>2026.12.14+165</b></p>' +
+      '<p class="dim">版本 <b data-ver>2026.12.14+167</b></p>' +
       '<div class="panel__actions panel__actions--wrap">' +
       '<button type="button" class="btn btn--ghost" data-onboard>打开上手向导</button>' +
       '<button type="button" class="btn btn--ghost" data-check-update>检查更新</button>' +
@@ -13002,7 +13109,7 @@ var Settings = (function () {
    * 用户在页面上看不出是哪一环断了，只能靠猜。所以把答案直接写出来。
    */
   function selfCheck(el) {
-    var ver = '2026.12.14+165';
+    var ver = '2026.12.14+167';
     var from = location.protocol === 'file:' ? '本地文件（双击打开）' : location.origin;
     var parts = [];
     parts.push('版本 <b>' + U.esc(ver) + '</b>');
@@ -13052,7 +13159,7 @@ var Settings = (function () {
     var esc = [];
     if (window.__tmLastError) esc.push(window.__tmLastError);
     var lines = [
-      '版本：' + '2026.12.14+165',
+      '版本：' + '2026.12.14+167',
       '来源：' + (location.protocol === 'file:' ? '本地文件' : location.origin),
       '数据：' + st.courses.length + ' 门课 / ' + st.tasks.length + ' 个任务 / ' + st.plans.length + ' 个计划',
       '作息：' + st.periods.length + ' 节',
@@ -14747,7 +14854,7 @@ var App = (function () {
         '\n\n数据量：课程 ' + Store.get().courses.length + ' / 任务 ' + Store.get().tasks.length +
         ' / 计划 ' + Store.get().plans.length +
         '\n作息节数：' + Store.periods().length +
-        '\n版本：' + '2026.12.14+165' + ' · ' + location.href;
+        '\n版本：' + '2026.12.14+167' + ' · ' + location.href;
       if (navigator.clipboard && navigator.clipboard.writeText) {
         navigator.clipboard.writeText(text).then(function () {
           Toast.show('错误详情已复制，粘贴给开发者即可', 'ok');
