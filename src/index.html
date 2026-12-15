@@ -26,18 +26,21 @@
     </div>
     <nav class="nav" aria-label="主导航" data-nav-host="side"></nav>
     <div class="sidebar__foot">
-      <p class="dim" id="side-foot-week"></p>
-      <p class="dim">快捷键：1-8 切换页面 · n 新建任务</p>
+      <p class="dim sidebar__week" id="side-foot-week"></p>
+      <p class="dim sidebar__keys"><kbd>1</kbd>–<kbd>8</kbd> 切页 · <kbd>N</kbd> 新待办</p>
     </div>
   </aside>
 
   <!-- 主区域 -->
   <main class="main">
     <header class="topbar">
-      <h1 class="topbar__title" data-view-title>今日概览</h1>
-      <div class="topbar__right">
-        <span class="topbar__week" data-top-week></span>
-        <button type="button" class="btn btn--ghost btn--sm" data-header-add>+ 快速添加</button>
+      <div class="topbar__inner">
+        <h1 class="topbar__title" data-view-title>今日概览</h1>
+        <div class="topbar__right">
+          <span class="topbar__week" data-top-week></span>
+          <button type="button" class="iconbtn topbar__theme" data-theme-toggle aria-label="切换深色模式" title="切换浅色/深色主题"></button>
+          <button type="button" class="btn btn--primary btn--sm" data-header-add>+ 快速添加</button>
+        </div>
       </div>
     </header>
     <div class="view" data-view></div>

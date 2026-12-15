@@ -30,6 +30,11 @@ var App = (function () {
 
   /* ---------- 主题 ---------- */
 
+  var THEME_ICONS = {
+    dark: navSvg('<circle cx="12" cy="12" r="4"/><path d="M12 2.5v2.2M12 19.3v2.2M4.9 4.9l1.6 1.6M17.5 17.5l1.6 1.6M2.5 12h2.2M19.3 12h2.2M4.9 19.1l1.6-1.6M17.5 6.5l1.6-1.6"/>'),
+    light: navSvg('<path d="M20.2 14.5A8.2 8.2 0 0 1 9.5 3.8a8.2 8.2 0 1 0 10.7 10.7Z"/>')
+  };
+
   function applyTheme() {
     var t = Store.settings().theme || 'auto';
     var resolved = t;
@@ -38,7 +43,22 @@ var App = (function () {
     }
     document.documentElement.dataset.theme = resolved;
     var meta = document.querySelector('meta[name="theme-color"]');
-    if (meta) meta.setAttribute('content', resolved === 'dark' ? '#12151c' : '#3f6fd8');
+    if (meta) meta.setAttribute('content', resolved === 'dark' ? '#0c0f16' : '#3f6fd8');
+    var btn = document.querySelector('[data-theme-toggle]');
+    if (btn) {
+      btn.innerHTML = THEME_ICONS[resolved];
+      var nextLabel = resolved === 'dark' ? '切换到浅色模式' : '切换到深色模式';
+      btn.setAttribute('aria-label', nextLabel);
+      btn.setAttribute('title', nextLabel);
+      btn.setAttribute('aria-pressed', resolved === 'dark' ? 'true' : 'false');
+    }
+  }
+
+  function toggleTheme() {
+    var cur = document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light';
+    var next = cur === 'dark' ? 'light' : 'dark';
+    Store.update(function (st) { st.settings.theme = next; }, 'theme:toggle');
+    applyTheme();
   }
 
   /* ---------- 导航 ---------- */
@@ -719,18 +739,26 @@ var App = (function () {
 
     viewEl = document.querySelector('[data-view]');
 
-    // 底部导航（手机）+ 侧边导航（桌面）共用同一份定义
+    // 底部导航（手机）+ 侧边导航（桌面）共用同一份定义；桌面侧栏按「日程 / 记录」分组
     document.querySelectorAll('[data-nav-host]').forEach(function (host) {
-      host.innerHTML = navItems.map(function (v) {
-        return '<button type="button" class="' + (host.dataset.navHost === 'tab' ? 'tabbar__btn' : 'nav__item') +
+      var isTab = host.dataset.navHost === 'tab';
+      var html = '';
+      navItems.forEach(function (v) {
+        if (!isTab && v.key === 'today') html += '<div class="nav__group">日程</div>';
+        if (!isTab && v.key === 'grades') html += '<div class="nav__group">记录</div>';
+        html += '<button type="button" class="' + (isTab ? 'tabbar__btn' : 'nav__item') +
           '" data-key="' + v.key + '"><span class="nav__icon" aria-hidden="true">' + v.icon + '</span>' +
           '<span class="nav__label">' + v.label + '</span></button>';
-      }).join('');
+      });
+      host.innerHTML = html;
       host.addEventListener('click', function (e) {
         var b = e.target.closest('[data-key]');
         if (b) go(b.dataset.key);
       });
     });
+
+    var themeBtn = document.querySelector('[data-theme-toggle]');
+    if (themeBtn) themeBtn.addEventListener('click', toggleTheme);
 
     applyTheme();
     if (window.matchMedia) {

@@ -34,6 +34,7 @@ var Settings = (function () {
 
     host.innerHTML =
       '<section class="panel" data-cloud-sync hidden></section>' +
+      '<div class="settings-group">' +
       /* ---------- 学期 ---------- */
       section('semester', '学期与显示', '第 ' + Store.currentWeek() + ' / ' + s.totalWeeks + ' 周 · ' + themeLabel) +
       '<div class="formgrid">' +
@@ -139,7 +140,7 @@ var Settings = (function () {
       '<button type="button" class="btn btn--ghost" data-check-update>检查更新</button>' +
       '<button type="button" class="btn btn--ghost" data-force-update>刷新版本（保留数据）</button>' +
       '<span class="dim" data-update-result></span>' +
-      '</div><div class="dim imp__hint" data-selfcheck>正在自检…</div></details>';
+      '</div><div class="dim imp__hint" data-selfcheck>正在自检…</div></details></div>';
 
     host.querySelectorAll('[data-settings-section]').forEach(function (details) {
       details.addEventListener('toggle', function () {

@@ -366,7 +366,7 @@ var Review = (function () {
     var r = (rec && rec.ratings) || emptyRatings();
     return '<section class="panel revform"><div class="panel__head"><h3>' +
       (pageDate === keyOf() ? '今天的总结' : pageDate + ' 的总结') + '</h3>' +
-      '<span class="dim">' + (rec ? '写过了，随时能改' : '两分钟写完') + '</span></div>' +
+      '<span class="dim">' + (rec ? '写过了，随时能改' : '三分钟写完') + '</span></div>' +
 
       '<div class="revform__fields">' +
       '<label class="field"><span class="field__label">1. 今天做了什么</span>' +
@@ -496,9 +496,10 @@ var Review = (function () {
   /** 一条记录的折叠内容（列表和搜索共用） */
   function revItem(it) {
     var r = it.rec;
-    var head = String(r.did || '').split('\n')[0].slice(0, 26);
+    var rawHead = String(r.did || '').split('\n')[0];
+    var head = rawHead.slice(0, 26);
     return '<details class="revhist__item"><summary><b data-rev-jump="' + it.date + '">' + it.date + '</b>' +
-      '<span class="dim">' + (head ? esc(head) + (head.length >= 26 ? '…' : '') : '（没写第一格）') + '</span>' +
+      '<span class="dim">' + (head ? esc(head) + (rawHead.length > 26 ? '…' : '') : '（没写第一格）') + '</span>' +
       (r.ratings && r.ratings.progress ? '<span class="revhist__score">推进 ' + r.ratings.progress + '</span>' : '') +
       '</summary>' +
       (r.did ? '<div class="revhist__row"><em>做了什么</em>' + body(r.did) + '</div>' : '') +
@@ -551,12 +552,10 @@ var Review = (function () {
     var rec = all()[pageDate] || null;
     var f = facts(pageDate);
     host.innerHTML = '<div class="revpage">' +
-      factsPanel(f) +
-      formPanel(rec, f) +
-      calPanel() +
-      trendPanel(trend(trendRange)) +
-      recordsPanel() +
-      '</div>';
+      '<div class="revpage-grid">' +
+      '<div class="revpage__main">' + formPanel(rec, f) + recordsPanel() + '</div>' +
+      '<div class="revpage__side">' + factsPanel(f) + calPanel() + trendPanel(trend(trendRange)) + '</div>' +
+      '</div></div>';
     bind(host);
   }
 
@@ -595,7 +594,7 @@ var Review = (function () {
         pageDate = jump.dataset.revJump;
         calMonth = pageDate.slice(0, 7);            // 日历跟着切到那个月，免得对不上
         renderPage(host);
-        var form = host.querySelectorAll('.revpage > section')[1];   // 第 2 块就是编辑区
+        var form = host.querySelector('.revform');
         if (form && form.scrollIntoView) form.scrollIntoView({ block: 'start' });
         return;
       }
@@ -613,7 +612,7 @@ var Review = (function () {
         var same = cur && +cur.dataset.val === +rate.dataset.val;
         box.querySelectorAll('.rate__dot').forEach(function (b) { b.classList.remove('is-on'); });
         if (!same) rate.classList.add('is-on');      // 再点同一档 = 取消
-        box.querySelector('.rate__val').textContent = same ? '没评' : stars(+rate.dataset.val);
+        box.querySelector('.rate__val').textContent = same ? '未评' : stars(+rate.dataset.val);
         return;
       }
 
@@ -660,7 +659,7 @@ var Review = (function () {
     var rec = get();
     var days = streak(all());
     if (rec) {
-      var head = String(rec.next || rec.did || '').split('\n')[0].slice(0, 30);
+      var head = String(rec.next || rec.did || '').split('\n')[0].slice(0, 30).replace(/[。！!？?.]+$/, '');
       return '今天已经写过了' + (days > 1 ? '，连续 <b>' + days + '</b> 天' : '') +
         (head ? ' · ' + esc(head) : '') + '。';
     }

@@ -21,13 +21,14 @@
 /* ---------- 主题变量 ---------- */
 :root {
   color-scheme: light;
-  --bg: #f5f7fb;
+  --bg: #f6f7fa;
+  --sidebar-bg: #eef1f6;
   --elev: #ffffff;
-  --soft: #edf1f8;
-  --soft2: #f8fafd;
-  --border: #e2e8f2;
-  --text: #162033;
-  --dim: #5d6a80;
+  --soft: #eceff5;
+  --soft2: #f8f9fc;
+  --border: #e4e8f0;
+  --text: #141c2c;
+  --dim: #5d697e;
   --accent: #3f6fd8;
   --accent-strong: #2c56be;
   --accent-ink: #ffffff;
@@ -41,8 +42,8 @@
   --ok: #158458;
   --ok-ink: #116f49;
   --ok-soft: #e6f6ef;
-  --shadow: 0 1px 2px rgba(15, 23, 42, .04), 0 4px 14px rgba(15, 23, 42, .035);
-  --shadow-lg: 0 10px 36px rgba(15, 23, 42, .14);
+  --shadow: 0 1px 2px rgba(15, 23, 42, .035), 0 4px 12px rgba(15, 23, 42, .03);
+  --shadow-lg: 0 14px 40px rgba(15, 23, 42, .14);
   --radius: 14px;
   --radius-sm: 10px;
   --tabbar-h: 62px;
@@ -50,28 +51,29 @@
 
 html[data-theme="dark"] {
   color-scheme: dark;
-  --bg: #0b0f17;
-  --elev: #131924;
-  --soft: #1b2333;
-  --soft2: #101620;
-  --border: #232f42;
-  --text: #e6ecf6;
-  --dim: #8c99af;
+  --bg: #0c0f16;
+  --sidebar-bg: #080b10;
+  --elev: #131823;
+  --soft: #1b2231;
+  --soft2: #10151f;
+  --border: #212b3d;
+  --text: #e7edf7;
+  --dim: #8b98ae;
   --accent: #6f9bf5;
   --accent-strong: #8db3ff;
   --accent-ink: #0c1220;
-  --accent-soft: #1a2740;
+  --accent-soft: #192640;
   --danger: #f07167;
-  --danger-soft: #311d1e;
+  --danger-soft: #301c1e;
   --danger-ink: #ff9d94;
   --warn: #e8a93b;
-  --warn-soft: #2e2516;
+  --warn-soft: #2d2415;
   --warn-ink: #f3c677;
   --ok: #46c08c;
   --ok-ink: #5fd2a0;
-  --ok-soft: #132c20;
-  --shadow: 0 1px 2px rgba(0, 0, 0, .28), 0 6px 18px rgba(0, 0, 0, .22);
-  --shadow-lg: 0 12px 42px rgba(0, 0, 0, .48);
+  --ok-soft: #122b1f;
+  --shadow: 0 1px 2px rgba(0, 0, 0, .32), 0 6px 18px rgba(0, 0, 0, .2);
+  --shadow-lg: 0 16px 46px rgba(0, 0, 0, .52);
 }
 
 /* ---------- 基础 ---------- */
@@ -131,42 +133,62 @@ code {
 /* ---------- 顶栏 ---------- */
 .topbar {
   position: sticky; top: 0; z-index: 22;
-  display: flex; align-items: center; gap: 10px;
-  padding: 11px 20px;
-  background: color-mix(in srgb, var(--bg) 88%, transparent);
-  backdrop-filter: saturate(160%) blur(12px);
-  -webkit-backdrop-filter: saturate(160%) blur(12px);
+  padding: 0 14px;
+  background: color-mix(in srgb, var(--bg) 86%, transparent);
+  backdrop-filter: saturate(170%) blur(14px);
+  -webkit-backdrop-filter: saturate(170%) blur(14px);
   border-bottom: 1px solid var(--border);
 }
-.topbar__title { font-size: 16.5px; font-weight: 680; letter-spacing: -.01em; flex: 1 1 auto; min-width: 0; }
+.topbar__inner {
+  max-width: 1200px; margin: 0 auto; min-height: 54px;
+  display: flex; align-items: center; gap: 10px; padding: 8px 0;
+}
+.topbar__title { font-size: 16.5px; font-weight: 680; letter-spacing: -.015em; flex: 1 1 auto; min-width: 0; }
 .topbar__right { display: flex; align-items: center; gap: 8px; }
-.topbar__week { font-size: 12px; color: var(--dim); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.topbar__week {
+  font-size: 12px; color: var(--dim); white-space: nowrap; font-variant-numeric: tabular-nums;
+  padding: 3px 9px; border-radius: 999px; background: var(--soft); border: 1px solid var(--border);
+}
+.topbar__theme { width: 32px; height: 32px; border-radius: 9px; color: var(--dim); }
+.topbar__theme:hover { color: var(--text); }
 
 /* ---------- 侧边栏（桌面） ---------- */
-.brand { display: flex; align-items: center; gap: 10px; padding: 6px 8px 18px; }
+.brand { display: flex; align-items: center; gap: 10px; padding: 6px 8px 16px; }
 .brand__logo {
   width: 34px; height: 34px; border-radius: 10px; flex: none;
   display: grid; place-items: center; font-weight: 800; color: #fff; font-size: 15px;
-  background: linear-gradient(140deg, var(--accent), #6b5be6);
-  box-shadow: 0 2px 8px color-mix(in srgb, var(--accent) 32%, transparent);
+  background: linear-gradient(145deg, var(--accent), #6b5be6);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.28), 0 3px 10px color-mix(in srgb, var(--accent) 30%, transparent);
 }
 .brand__text { display: flex; flex-direction: column; line-height: 1.25; }
-.brand__text b { font-size: 15px; letter-spacing: -.01em; }
+.brand__text b { font-size: 15px; letter-spacing: -.015em; }
 .brand__text em { font-style: normal; font-size: 11.5px; color: var(--dim); }
 
-.nav { display: flex; flex-direction: column; flex: 1; gap: 3px; }
+.nav { display: flex; flex-direction: column; flex: 1; gap: 2px; }
+.nav__group {
+  font-size: 11px; font-weight: 640; letter-spacing: .04em; color: var(--dim);
+  padding: 10px 11px 4px; opacity: .78; user-select: none;
+}
+.nav__group:first-child { padding-top: 2px; }
 .nav__item[data-key="settings"] { margin-top: auto; }
 .nav__item {
   display: flex; align-items: center; gap: 10px;
-  padding: 9px 11px; border: 0; border-radius: 10px;
+  padding: 8px 11px; border: 0; border-radius: 9px;
   background: transparent; cursor: pointer; text-align: left; position: relative;
-  font-size: 13.5px; font-weight: 500; color: var(--dim);
-  transition: background-color .14s, color .14s;
+  font-size: 13.5px; font-weight: 520; color: var(--dim);
+  transition: background-color .14s, color .14s, box-shadow .14s;
 }
-.nav__item:hover { background: var(--soft); color: var(--text); }
-.nav__item.is-on { background: var(--accent-soft); color: var(--accent); font-weight: 640; }
+.nav__item:hover { background: color-mix(in srgb, var(--elev) 62%, transparent); color: var(--text); }
+.nav__item.is-on {
+  background: var(--elev); color: var(--accent); font-weight: 640;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, .06), 0 0 0 1px var(--border);
+}
+html[data-theme="dark"] .nav__item.is-on {
+  background: var(--soft); color: var(--accent-strong);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.04), 0 0 0 1px color-mix(in srgb, var(--border) 130%, #fff 8%);
+}
 .nav__item.is-on::before {
-  content: ""; position: absolute; left: 0; top: 10px; bottom: 10px; width: 3px;
+  content: ""; position: absolute; left: 0; top: 9px; bottom: 9px; width: 3px;
   border-radius: 2px; background: var(--accent);
 }
 .nav__item:focus-visible, .tabbar__btn:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
@@ -182,8 +204,16 @@ code {
 .nav__badge.is-danger { background: var(--danger); color: #fff; }
 
 .sidebar__foot {
-  margin-top: 12px; padding: 12px 8px 4px; border-top: 1px solid var(--border);
+  margin-top: 10px; padding: 12px 8px 4px; border-top: 1px solid var(--border);
   font-size: 11.5px; line-height: 1.7;
+}
+.sidebar__week { margin-bottom: 4px; font-variant-numeric: tabular-nums; }
+.sidebar__keys { margin: 0; display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+.sidebar__keys kbd {
+  display: inline-grid; place-items: center; min-width: 18px; height: 18px; padding: 0 4px;
+  border-radius: 5px; font-family: inherit; font-size: 10.5px; font-weight: 600;
+  background: var(--elev); color: var(--text); border: 1px solid var(--border);
+  box-shadow: 0 1px 0 var(--border);
 }
 
 /* ---------- 底部导航（手机） ---------- */
@@ -223,8 +253,13 @@ code {
 .btn:hover { filter: brightness(.97); }
 .btn:active { transform: translateY(1px); }
 .btn--sm { padding: 6px 10px; font-size: 13px; border-radius: 9px; }
-.btn--primary { background: var(--accent); color: var(--accent-ink); }
+.btn--primary {
+  background: var(--accent); color: var(--accent-ink);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.18), 0 1px 2px color-mix(in srgb, var(--accent) 26%, transparent);
+}
+.btn--primary:hover { filter: none; background: color-mix(in srgb, var(--accent) 90%, #000); }
 .btn--ghost { background: var(--elev); border-color: var(--border); color: var(--text); }
+.btn--ghost:hover { filter: none; background: var(--soft2); border-color: color-mix(in srgb, var(--accent) 30%, var(--border)); }
 .btn--danger { background: var(--danger); color: #fff; }
 .btn--danger-ghost { background: var(--elev); border-color: color-mix(in srgb, var(--danger) 45%, var(--border)); color: var(--danger); }
 .iconbtn {
@@ -378,7 +413,7 @@ code {
 .modal-root.is-in .modal-backdrop { opacity: 1; }
 .modal {
   position: relative; width: 100%; max-height: 92vh; max-height: 92dvh;
-  background: var(--elev); border-radius: 18px 18px 0 0;
+  background: var(--elev); border: 1px solid var(--border); border-radius: 18px 18px 0 0;
   box-shadow: var(--shadow-lg); display: flex; flex-direction: column;
   transform: translateY(18px); opacity: 0; transition: transform .22s cubic-bezier(.2,.8,.3,1), opacity .22s;
   padding-bottom: env(safe-area-inset-bottom, 0px);
@@ -537,19 +572,45 @@ code {
 .today__kpi.is-warn b { color: var(--danger-ink); }
 .today__kpi.is-warn { background: color-mix(in srgb, var(--danger-soft) 55%, var(--elev)); border-color: color-mix(in srgb, var(--danger) 24%, var(--border)); }
 
-.today-focus, .today-agenda { display: grid; gap: 14px; grid-template-columns: minmax(0, 1fr); }
-.today-agenda { align-items: start; }
-@media (min-width: 1040px) {
-  .today-focus { grid-template-columns: minmax(0, .82fr) minmax(0, 1.18fr); }
-  .today-agenda { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.today-focus, .today-bento { display: grid; gap: 14px; grid-template-columns: minmax(0, 1fr); }
+.today-bento { align-items: start; }
+.today-col { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+@media (min-width: 1020px) {
+  .today-focus, .today-bento { grid-template-columns: minmax(0, 1.24fr) minmax(0, 1fr); }
+}
+.today-pulse {
+  display: grid; gap: 14px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+}
+.today-cash__nums {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px;
+}
+.today-cash__nums > div {
+  display: flex; flex-direction: column; gap: 2px;
+  padding: 10px 12px; border-radius: var(--radius-sm);
+  background: var(--soft2); border: 1px solid var(--border); min-width: 0;
+}
+.today-cash__nums span { font-size: 11.5px; }
+.today-cash__nums b {
+  font-size: 18px; font-weight: 720; font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere; line-height: 1.2;
+}
+.today-cash__nums .is-expense { color: var(--warn-ink); }
+.today-cash__nums .is-income { color: var(--ok); }
+.today-cash__sub { margin: 8px 0 0; font-size: 12px; }
+.today-review__text { margin: 0; font-size: 13px; line-height: 1.65; }
+@media (max-width: 640px) {
+  .today__kpis { width: 100%; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .today__kpi { min-width: 0; padding: 7px 9px; }
 }
 .nextclass {
+  width: 100%;
   display: flex; min-width: 0; flex-direction: column; align-items: flex-start; justify-content: center;
   text-align: left; overflow-wrap: anywhere;
   background: linear-gradient(155deg, color-mix(in srgb, var(--c, var(--accent)) 10%, var(--elev)), var(--elev) 78%);
   border: 1px solid color-mix(in srgb, var(--c, var(--accent)) 28%, var(--border));
   border-left: 4px solid var(--c, var(--accent));
-  border-radius: var(--radius); padding: 16px 18px; box-shadow: var(--shadow);
+  border-radius: var(--radius); padding: 20px 22px; gap: 2px; box-shadow: var(--shadow);
   transition: transform .14s, border-color .14s;
 }
 button.nextclass { cursor: pointer; }
@@ -559,7 +620,7 @@ button.nextclass:hover { transform: translateY(-1px); border-color: color-mix(in
   background: color-mix(in srgb, var(--c, var(--accent)) 12%, var(--elev));
   padding: 2px 8px; border-radius: 999px; margin-bottom: 6px;
 }
-.nextclass__name { font-size: 22px; font-weight: 700; letter-spacing: -.015em; margin: 2px 0 4px; }
+.nextclass__name { font-size: 24px; font-weight: 700; letter-spacing: -.015em; margin: 2px 0 4px; }
 .nextclass__meta { font-size: 13px; color: var(--dim); font-variant-numeric: tabular-nums; }
 .nextclass__cd {
   margin-top: 10px; font-size: 12.5px; font-weight: 650; color: var(--accent);
@@ -568,14 +629,14 @@ button.nextclass:hover { transform: translateY(-1px); border-color: color-mix(in
 .nextclass.is-soon { box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 30%, transparent), var(--shadow); }
 .nextclass--none { border-left-color: var(--border); background: var(--elev); }
 .nextclass--none .btn { margin-top: 8px; }
-.today-deadlines .panel__head, .today-agenda .panel__head { gap: 5px 8px; }
+.today-deadlines .panel__head, [data-today-agenda] .panel__head { gap: 5px 8px; }
 .today-deadlines h2 { font-size: 15px; }
 .today-deadlines .panel__head .btn { margin-left: auto; }
 .today-deadlines__late {
   font-size: 11px; font-weight: 650; color: var(--danger-ink); background: var(--danger-soft);
   border-radius: 999px; padding: 2px 7px;
 }
-.today-agenda .panel__head .panel__actions { margin-top: 0; }
+[data-today-agenda] .panel__head .panel__actions { margin-top: 0; }
 .today-empty { margin: 4px 0 0; font-size: 13px; }
 
 .timeline { display: flex; flex-direction: column; gap: 2px; }
@@ -619,11 +680,12 @@ button.nextclass:hover { transform: translateY(-1px); border-color: color-mix(in
 .ddl--soon .ddl__cd { color: var(--warn-ink); }
 .ddl--over { background: color-mix(in srgb, var(--danger-soft) 72%, var(--elev)); border-color: color-mix(in srgb, var(--danger) 28%, var(--border)); }
 
-.statgrid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 9px; }
-.statgrid--4 { grid-template-columns: repeat(2, 1fr); }
+.statgrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
+.statgrid--4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .stat {
+  min-width: 0;
   background: var(--soft2); border: 1px solid var(--border); border-radius: var(--radius-sm);
-  padding: 12px 14px; display: flex; flex-direction: column; line-height: 1.2;
+  padding: 11px 12px; display: flex; flex-direction: column; line-height: 1.2;
 }
 .stat b { font-size: 22px; font-weight: 720; font-variant-numeric: tabular-nums; }
 .stat span { font-size: 11.5px; color: var(--dim); }
@@ -974,13 +1036,21 @@ button.nextclass:hover { transform: translateY(-1px); border-color: color-mix(in
 .modal .quickadd { border: 0; box-shadow: none; padding: 0; background: transparent; }
 
 /* ---------- 设置 ---------- */
+.settings-group {
+  background: var(--elev); border: 1px solid var(--border);
+  border-radius: var(--radius); box-shadow: var(--shadow); overflow: clip;
+}
+.settings-group .settings-section {
+  border: 0; border-radius: 0; box-shadow: none; background: transparent;
+}
+.settings-group .settings-section + .settings-section { border-top: 1px solid var(--border); }
 .settings-section { padding-top: 0; padding-bottom: 0; box-shadow: var(--shadow); }
 .settings-section[open] { padding-bottom: 15px; }
 .settings-section > summary {
   display: flex; align-items: center; gap: 10px;
   min-height: 50px; margin-inline: -16px; padding-inline: 16px;
   cursor: pointer; list-style: none; font-size: 14.5px; font-weight: 640;
-  border-radius: inherit; transition: background-color .12s, color .12s;
+  border-radius: 0; transition: background-color .12s, color .12s;
 }
 .settings-section > summary::-webkit-details-marker { display: none; }
 .settings-section__label { flex: 1 1 auto; min-width: 0; }
@@ -1102,15 +1172,16 @@ button.nextclass:hover { transform: translateY(-1px); border-color: color-mix(in
 
 @media (min-width: 900px) {
   .sidebar {
-    display: flex; flex-direction: column; width: 232px; flex: none;
+    display: flex; flex-direction: column; width: 226px; flex: none;
     padding: 16px 12px; gap: 4px;
-    background: var(--elev); border-right: 1px solid var(--border);
+    background: var(--sidebar-bg); border-right: 1px solid var(--border);
     position: sticky; top: 0; height: 100vh; height: 100dvh;
     overflow-y: auto;
   }
+  .topbar { padding: 0 22px; }
   .tabbar { display: none; }
   .main { padding-bottom: 20px; }
-  .view { padding: 16px 20px 40px; }
+  .view { padding: 18px 22px 44px; }
   .toast-host { bottom: 24px; }
   .wcards { grid-template-columns: repeat(7, minmax(0, 1fr)); }
   .wcard__course { grid-template-columns: 1fr; }
@@ -1274,21 +1345,23 @@ button.nextclass:hover { transform: translateY(-1px); border-color: color-mix(in
 }
 .schedule-tools__content button:hover { background: var(--soft); }
 .week-plan {
-  margin-bottom: 16px; padding: 16px;
-  background: linear-gradient(160deg, color-mix(in srgb, var(--accent-soft) 56%, var(--elev)), var(--elev) 70%);
+  margin-bottom: 12px; padding: 13px 15px;
+  background: linear-gradient(160deg, color-mix(in srgb, var(--accent-soft) 52%, var(--elev)), var(--elev) 70%);
 }
-.week-plan__title, .schedule-grid-title { font-size: 16px; }
+.week-plan__title, .schedule-grid-title { font-size: 15.5px; }
 .week-plan__heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .week-plan__days {
-  display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; margin: 10px 0 12px;
+  display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; margin: 8px 0 10px;
 }
 .week-plan__days button {
-  position: relative; display: grid; justify-items: center; padding: 5px 2px 7px; cursor: pointer;
+  position: relative; display: grid; justify-items: center; padding: 4px 2px 6px; cursor: pointer;
   border: 1px solid var(--border); border-radius: 10px; background: var(--elev);
-  color: var(--text); min-height: 54px; line-height: 1.2;
+  color: var(--text); min-height: 48px; line-height: 1.2;
+  transition: border-color .12s, background-color .12s;
 }
+.week-plan__days button:hover { border-color: color-mix(in srgb, var(--accent) 42%, var(--border)); background: var(--soft2); }
 .week-plan__days span { color: var(--dim); font-size: 11px; }
-.week-plan__days b { margin-top: 3px; font-size: 17px; font-variant-numeric: tabular-nums; }
+.week-plan__days b { margin-top: 2px; font-size: 16px; font-variant-numeric: tabular-nums; }
 .week-plan__days i {
   position: absolute; bottom: 3px; width: 4px; height: 4px; border-radius: 50%; background: var(--warn);
 }
@@ -1591,6 +1664,12 @@ button.nextclass:hover { transform: translateY(-1px); border-color: color-mix(in
    日 YWT 三格 + 详细两格 + 六维自评 + 14 天趋势 + 历史
    ========================================================================== */
 .revpage { display: grid; gap: 14px; }
+.revpage-grid { display: grid; gap: 14px; grid-template-columns: minmax(0, 1fr); align-items: start; }
+.revpage__main, .revpage__side { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+@media (min-width: 1020px) {
+  .revpage-grid { grid-template-columns: minmax(0, 1.38fr) minmax(300px, .82fr); }
+  .revpage__side .statgrid--4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
 .revpage__line { margin: -2px 0 10px; font-size: 13.5px; }
 .revpage__sub { margin: 12px 0 8px; font-size: 12.5px; font-weight: 620; color: var(--dim); }
 .revpage__tags { display: flex; flex-wrap: wrap; gap: 6px; }
@@ -1611,19 +1690,19 @@ button.nextclass:hover { transform: translateY(-1px); border-color: color-mix(in
 
 /* 六维自评：桌面双列紧凑卡片，避免横向留白过宽 */
 .rates {
-  display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 290px), 1fr));
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 245px), 1fr));
   gap: 8px; margin-top: 4px;
 }
 .rate {
-  display: grid; grid-template-columns: 48px auto 1fr; gap: 10px; align-items: center;
-  padding: 8px 11px; border: 1px solid var(--border); border-radius: 10px; background: var(--soft2);
+  display: grid; grid-template-columns: 44px auto 1fr; gap: 8px; align-items: center;
+  padding: 7px 10px; border: 1px solid var(--border); border-radius: 10px; background: var(--soft2);
 }
 .rate__label { font-size: 13px; font-weight: 620; }
-.rate__dots { display: flex; gap: 5px; }
+.rate__dots { display: flex; gap: 4px; }
 .rate__dot {
-  width: 30px; height: 28px; border-radius: 8px; cursor: pointer;
+  width: 28px; height: 27px; border-radius: 8px; cursor: pointer;
   border: 1px solid var(--border); background: var(--elev); color: var(--dim);
-  font: inherit; font-size: 12.5px; font-variant-numeric: tabular-nums;
+  font: inherit; font-size: 12px; font-variant-numeric: tabular-nums;
   transition: border-color .12s, background-color .12s, color .12s;
 }
 .rate__dot:hover { border-color: var(--accent); color: var(--accent); }
@@ -1758,14 +1837,24 @@ input[type="search"].input { appearance: none; }
    成绩页（加权平均 / GPA / 反推）
    ========================================================================== */
 .gradepage { display: grid; gap: 14px; }
+.grades-top { display: grid; gap: 14px; grid-template-columns: minmax(0, 1fr); align-items: stretch; }
+.grades-top > .panel { display: flex; flex-direction: column; min-width: 0; }
+@media (min-width: 860px) {
+  .grades-top { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); }
+}
 
 /* 两个主数字：加权平均分和 GPA —— 一眼就要看到 */
 .gbig { display: grid; grid-template-columns: 1fr 1fr; gap: 9px; margin-bottom: 10px; }
 .gbig__cell {
   display: flex; flex-direction: column; gap: 2px;
   background: var(--soft2); border: 1px solid var(--border);
-  border-radius: var(--radius-sm); padding: 11px 12px;
+  border-radius: var(--radius-sm); padding: 12px 13px;
 }
+.gbig__cell:first-child {
+  background: linear-gradient(145deg, color-mix(in srgb, var(--accent-soft) 65%, var(--elev)), var(--soft2));
+  border-color: color-mix(in srgb, var(--accent) 26%, var(--border));
+}
+.gbig__cell:first-child b { color: var(--accent); }
 .gbig__cell b {
   font-size: 27px; font-weight: 750; letter-spacing: -.5px;
   font-variant-numeric: tabular-nums; line-height: 1.1;
@@ -1796,6 +1885,9 @@ input[type="search"].input { appearance: none; }
   font-variant-numeric: tabular-nums; white-space: nowrap;
 }
 .grow__score b { font-size: 15px; }
+.grow__score.is-high b { color: var(--ok); }
+.grow__score.is-mid b { color: var(--accent); }
+.grow__score.is-low b { color: var(--danger-ink); }
 .grow__score em { font-style: normal; font-size: 11.5px; color: var(--dim); }
 .grow__score.is-pending b { font-size: 12.5px; font-weight: 500; color: var(--dim); }
 .grow__acts { display: flex; gap: 2px; }
@@ -1933,18 +2025,21 @@ input[type="search"].input { appearance: none; }
     </div>
     <nav class="nav" aria-label="主导航" data-nav-host="side"></nav>
     <div class="sidebar__foot">
-      <p class="dim" id="side-foot-week"></p>
-      <p class="dim">快捷键：1-8 切换页面 · n 新建任务</p>
+      <p class="dim sidebar__week" id="side-foot-week"></p>
+      <p class="dim sidebar__keys"><kbd>1</kbd>–<kbd>8</kbd> 切页 · <kbd>N</kbd> 新待办</p>
     </div>
   </aside>
 
   <!-- 主区域 -->
   <main class="main">
     <header class="topbar">
-      <h1 class="topbar__title" data-view-title>今日概览</h1>
-      <div class="topbar__right">
-        <span class="topbar__week" data-top-week></span>
-        <button type="button" class="btn btn--ghost btn--sm" data-header-add>+ 快速添加</button>
+      <div class="topbar__inner">
+        <h1 class="topbar__title" data-view-title>今日概览</h1>
+        <div class="topbar__right">
+          <span class="topbar__week" data-top-week></span>
+          <button type="button" class="iconbtn topbar__theme" data-theme-toggle aria-label="切换深色模式" title="切换浅色/深色主题"></button>
+          <button type="button" class="btn btn--primary btn--sm" data-header-add>+ 快速添加</button>
+        </div>
       </div>
     </header>
     <div class="view" data-view></div>
@@ -2329,7 +2424,7 @@ var U = (function () {
     return 0;
   }
 
-  var localRelease = { version: '2026.12.14+169', builtAt: Number('1797311317751') };
+  var localRelease = { version: '2026.12.15+171', builtAt: Number('1797343811656') };
 
   function compareRelease(a, b) {
     var order = compareVersion(a.version, b.version);
@@ -11288,7 +11383,7 @@ var Grades = (function () {
       h += '<div class="notice notice--tip">加权的分母是<b>已出分的 ' + s.scoredCredits +
         ' 学分</b>；还有 ' + s.pendingCredits + ' 学分没出分，出分后这个数会变。</div>';
     }
-    if (s.best && s.count > 1) {
+    if (s.best && s.worst && s.best.name !== s.worst.name) {
       h += '<p class="dim gfoot">最高 <b>' + esc(s.best.name) + '</b> ' + esc(String(s.best.score)) +
         ' 分 · 最低 <b>' + esc(s.worst.name) + '</b> ' + esc(String(s.worst.score)) + ' 分</p>';
     }
@@ -11303,6 +11398,8 @@ var Grades = (function () {
 
     if (!s.count) {
       msg = '<p class="dim">先录入成绩，这里就能算出「剩下的课要考多少」。</p>';
+    } else if (!s.scoredCredits && !n.remainingCredits) {
+      msg = '<p class="dim">先把各门课的学分补上，这里就能推演目标分。</p>';
     } else if (!n.remainingCredits) {
       msg = '<p class="gneed__big">全部 ' + n.doneCredits + ' 学分都已出分，' +
         '加权平均 <b>' + r2(s.weightedSum / (s.scoredCredits || 1)).toFixed(2) + '</b>。</p>';
@@ -11314,7 +11411,7 @@ var Grades = (function () {
         '就算全部考 100 分，加权平均也只有 <b>' + n.maxAvg.toFixed(2) + '</b>。' +
         '把目标调到这个数以下，或者下学期再补。</p>';
     } else if (n.required <= 0) {
-      msg = '<p class="gneed__big">已经<b>稳了</b> ✅</p>' +
+      msg = '<p class="gneed__big">已经<b>稳了</b></p>' +
         '<p class="dim">剩下 ' + n.remainingCount + ' 门（' + n.remainingCredits + ' 学分）' +
         '只要都在 <b>0</b> 分以上，加权平均就不会低于 ' + n.target.toFixed(1) + '。' +
         '现在的下限是 <b>' + n.minAvg.toFixed(2) + '</b>。</p>';
@@ -11351,12 +11448,14 @@ var Grades = (function () {
 
     h += '<div class="glist">' + list.map(function (g) {
       var st = scoreText(g);
+      var sc = effScore(g);
+      var tier = sc === null ? ' is-pending' : (sc >= 90 ? ' is-high' : (sc >= 80 ? ' is-mid' : (sc < 60 ? ' is-low' : '')));
       return '<div class="grow">' +
         '<div class="grow__main">' +
         '<b class="grow__name">' + esc(g.name) + '</b>' +
         '<span class="grow__meta">' + (g.credit ? esc(String(g.credit)) + ' 学分' : '学分未填') + '</span>' +
         '</div>' +
-        '<div class="grow__score' + (st.gp === null ? ' is-pending' : '') + '">' +
+        '<div class="grow__score' + tier + '">' +
         '<b>' + esc(st.text) + '</b>' +
         (st.gp === null ? '' : '<em>' + st.gp.toFixed(1) + '</em>') +
         '</div>' +
@@ -11386,7 +11485,7 @@ var Grades = (function () {
       '<table class="grules__table"><thead><tr><th>分数</th><th>绩点</th></tr></thead>' +
       '<tbody>' + rows + '</tbody></table>' +
       '<p class="grules__p dim">五级制课程没有百分制分数时按中值折算：' + levels + '。</p>' +
-      '<p class="grules__p dim">⚠️ 各校规定不同（有的学校 90 分以上算 5.0 制、有的「优」算 90 分）。' +
+      '<p class="grules__p dim">各校规定不同（有的学校 90 分以上算 5.0 制、有的「优」算 90 分）。' +
       '这里的换算只求一个自己能对上账的参考值 —— 保研、出国、评奖学金请以教务系统的正式成绩单为准。</p>' +
       '</details>';
   }
@@ -11394,8 +11493,7 @@ var Grades = (function () {
   function renderPage(host) {
     var s = summary(null);
     host.innerHTML = '<div class="gradepage">' +
-      summaryPanel(s) +
-      goalPanel(s) +
+      '<div class="grades-top">' + summaryPanel(s) + goalPanel(s) + '</div>' +
       rowsPanel(s) +
       rulesPanel() +
       '</div>';
@@ -12060,33 +12158,31 @@ var Today = (function () {
     var upcoming = Tasks.sorted(Store.get().tasks.filter(function (t) {
       return !t.done && U.parseDateTime(t.due);
     })).slice(0, 3);
-    h += '<div class="today-focus">' + ncHTML +
-      '<section class="panel today-deadlines"><div class="panel__head"><h2>截止提醒</h2>' +
-      (counts.overdue ? '<span class="today-deadlines__late">' + counts.overdue + ' 项逾期</span>' : '') +
-      '<button type="button" class="btn btn--ghost btn--sm" data-goto="tasks">全部任务</button></div>';
-    h += upcoming.length ? '<ul class="ddllist">' + upcoming.map(function (t) {
-      var cd = U.countdown(t.due, now);
-      var c = Store.courseById(t.courseId);
-      return '<li><button type="button" class="ddl ddl--' + cd.level + '" data-open-task="' + U.esc(t.id) + '">' +
-        '<span class="ddl__bar" style="--c:' + (c ? c.color : '#8a94a6') + '"></span>' +
-        '<span class="ddl__main"><strong class="ddl__title">' + U.esc(t.title) + '</strong>' +
-        '<span class="ddl__meta dim">' + U.fmtDateTime(t.due) + (c ? ' · ' + U.esc(c.name) : '') + '</span></span>' +
-        '<span class="ddl__cd">' + cd.text.replace('还剩 ', '') + '</span></button></li>';
-    }).join('') + '</ul>' : '<p class="today-empty dim">没有带截止时间的未完成任务。</p>';
-    h += '</section></div>' + notices;
 
-    /* --- 今日课程 --- */
-    h += '<div class="today-agenda"><section class="panel" data-today-agenda><div class="panel__head"><h3>今天的安排</h3>' +
+    var deadlinesHTML = '<section class="panel today-deadlines"><div class="panel__head"><h2>截止提醒</h2>' +
+      (counts.overdue ? '<span class="today-deadlines__late">' + counts.overdue + ' 项逾期</span>' : '') +
+      '<button type="button" class="btn btn--ghost btn--sm" data-goto="tasks">全部任务</button></div>' +
+      (upcoming.length ? '<ul class="ddllist">' + upcoming.map(function (t) {
+        var cd = U.countdown(t.due, now);
+        var c = Store.courseById(t.courseId);
+        return '<li><button type="button" class="ddl ddl--' + cd.level + '" data-open-task="' + U.esc(t.id) + '">' +
+          '<span class="ddl__bar" style="--c:' + (c ? c.color : '#8a94a6') + '"></span>' +
+          '<span class="ddl__main"><strong class="ddl__title">' + U.esc(t.title) + '</strong>' +
+          '<span class="ddl__meta dim">' + U.fmtDateTime(t.due) + (c ? ' · ' + U.esc(c.name) : '') + '</span></span>' +
+          '<span class="ddl__cd">' + cd.text.replace('还剩 ', '') + '</span></button></li>';
+      }).join('') + '</ul>' : '<p class="today-empty dim">没有带截止时间的未完成任务。</p>') +
+      '</section>';
+
+    var agendaHTML = '<section class="panel" data-today-agenda><div class="panel__head"><h3>今天的安排</h3>' +
       '<span class="panel__actions">' +
       '<button type="button" class="btn btn--ghost btn--sm" data-new-event>+ 活动</button>' +
       '<button type="button" class="btn btn--ghost btn--sm" data-goto="schedule">查看整周课表</button>' +
       '</span></div>';
     if (!timeline.length) {
-      h += '<p class="today-empty dim">今天没有课或活动。</p>';
+      agendaHTML += '<p class="today-empty dim">今天没有课或活动。</p>';
     } else {
-      h += '<div class="timeline">' + timeline.map(function (it) {
+      agendaHTML += '<div class="timeline">' + timeline.map(function (it) {
         if (it.isEvent) {
-          /* 活动：虚线边的样式，时间写真实起止 */
           return '<div class="timeline__item is-event is-' + it.state + '" data-event="' + U.esc(it.event.id) +
             '" style="--c:' + it.event.color + '">' +
             '<div class="timeline__time"><b>' + it.event.start + '</b><span>' + it.event.end + '</span></div>' +
@@ -12109,23 +12205,20 @@ var Today = (function () {
           '</div>';
       }).join('') + '</div>';
     }
-    h += '</section>';
-    h += '<section class="panel"><div class="panel__head"><h3>未完成任务</h3>' +
-      '<button type="button" class="btn btn--ghost btn--sm" data-new-task>+ 待办</button></div>' +
-      '<div data-today-tasks></div></section></div>';
+    agendaHTML += '</section>';
 
-    /* --- 考试倒计时 --- */
-    /* 考试是哪一天，不是哪一刻，所以按日期算天数（零点到零点），
-       不要用 countdown()——它比的是时刻，考试当天会显示成已逾期。 */
+    var tasksHTML = '<section class="panel"><div class="panel__head"><h3>未完成任务</h3>' +
+      '<button type="button" class="btn btn--ghost btn--sm" data-new-task>+ 待办</button></div>' +
+      '<div data-today-tasks></div></section>';
+
     var exams = Planner.upcomingExams(3);
     var todayMs = U.today().getTime();
-    h += '<section class="panel"><div class="panel__head"><h3>考试倒计时</h3>' +
+    var examsHTML = '<section class="panel"><div class="panel__head"><h3>考试倒计时</h3>' +
       '<button type="button" class="btn btn--ghost btn--sm" data-new-exam>+ 添加考试</button></div>';
     if (!exams.length) {
-      h += '<div class="empty-hint">还一场考试都没安排。期末前把各科考试时间记进来，' +
-        '这里会显示还剩几天。</div>';
+      examsHTML += '<div class="empty-hint empty-hint--compact">还没有安排考试，期末前把考试日期加进来就能倒计时。</div>';
     } else {
-      h += '<ul class="examlist">' + exams.map(function (p) {
+      examsHTML += '<ul class="examlist">' + exams.map(function (p) {
         var dt = U.parseDateTime(p.start);
         if (!dt) return '';
         var days = Math.round((new Date(dt.getFullYear(), dt.getMonth(), dt.getDate()).getTime() - todayMs) / 86400000);
@@ -12145,31 +12238,38 @@ var Today = (function () {
           '</li>';
       }).join('') + '</ul>';
     }
-    h += '</section>';
+    examsHTML += '</section>';
 
-    /* --- 本周概览 --- */
     var ws = Planner.weekSummary(weekNo);
-    h += '<section class="panel"><div class="panel__head"><h3>本周概览</h3></div>' +
+    var weekHTML = '<section class="panel"><div class="panel__head"><h3>本周概览</h3><span class="dim">第 ' + weekNo + ' 周</span></div>' +
       '<div class="statgrid">' +
       stat(ws.classCount, '节课', '本周课程') +
       stat(ws.hours, '小时', '课时总量') +
       stat(ws.due, '项', '本周 DDL') +
-      stat(counts.done, '项', '已完成任务') +
+      stat(counts.done, '项', '累计已完成') +
       '</div></section>';
 
-    /* --- 今天的总结：今日页只留一行入口，详细内容都在「总结」那一页
-       （以前把整张卡片塞在这里，用户反馈"太挤、也太少"）--- */
-    h += '<section class="panel"><div class="panel__head"><h3>今天的总结</h3>' +
+    var cash = Ledger.daySummary(U.fmtYMD(today));
+    var pulseHTML = '<div class="today-pulse">' +
+      '<section class="panel ledger-today"><div class="panel__head"><h3>今日收支</h3>' +
+      '<span class="ledger-actions"><button type="button" class="btn btn--ghost btn--sm" data-today-ledger-add="expense">+ 记支出</button>' +
+      '<button type="button" class="btn btn--ghost btn--sm" data-goto="ledger">账本</button></span></div>' +
+      '<div class="today-cash__nums">' +
+      '<div><span class="dim">支出</span><b class="is-expense" data-today-ledger-total="expense">' + Ledger.money(cash.expense) + '</b></div>' +
+      '<div><span class="dim">收入</span><b class="is-income" data-today-ledger-total="income">' + Ledger.money(cash.income) + '</b></div>' +
+      '</div><p class="dim today-cash__sub">' + (cash.count ? '今日已记 ' + cash.count + ' 笔' : '今天还没记账') + '</p></section>' +
+      '<section class="panel today-review"><div class="panel__head"><h3>今日总结</h3>' +
       '<button type="button" class="btn btn--ghost btn--sm" data-goto="review">' +
       (Review.get() ? '去看 / 修改' : '去写') + '</button></div>' +
-      '<p class="dim">' + Review.nudgeHTML() + '</p></section>';
+      '<p class="dim today-review__text">' + Review.nudgeHTML() + '</p></section>' +
+      '</div>';
 
-    var cash = Ledger.daySummary(U.fmtYMD(today));
-    h += '<section class="panel ledger-today"><div class="ledger-heading"><div><h3>今日收支</h3>' +
-      '<p>收入 <b data-today-ledger-total="income">' + Ledger.money(cash.income) + '</b> · 支出 <b data-today-ledger-total="expense">' +
-      Ledger.money(cash.expense) + '</b><span class="dim"> · ' + (cash.count ? cash.count + ' 笔已记' : '今天还没记账') + '</span></p></div>' +
-      '<div class="ledger-actions"><button type="button" class="btn btn--ghost btn--sm" data-today-ledger-add="expense">+ 记支出</button>' +
-      '<button type="button" class="btn btn--ghost btn--sm" data-goto="ledger">查看账本</button></div></div></section>';
+    h += notices +
+      '<div class="today-focus">' + ncHTML + deadlinesHTML + '</div>' +
+      '<div class="today-bento">' +
+      '<div class="today-col today-col--main">' + agendaHTML + pulseHTML + weekHTML + '</div>' +
+      '<div class="today-col today-col--side">' + tasksHTML + examsHTML + '</div>' +
+      '</div>';
 
     host.innerHTML = h;
 
@@ -12608,7 +12708,7 @@ var Review = (function () {
     var r = (rec && rec.ratings) || emptyRatings();
     return '<section class="panel revform"><div class="panel__head"><h3>' +
       (pageDate === keyOf() ? '今天的总结' : pageDate + ' 的总结') + '</h3>' +
-      '<span class="dim">' + (rec ? '写过了，随时能改' : '两分钟写完') + '</span></div>' +
+      '<span class="dim">' + (rec ? '写过了，随时能改' : '三分钟写完') + '</span></div>' +
 
       '<div class="revform__fields">' +
       '<label class="field"><span class="field__label">1. 今天做了什么</span>' +
@@ -12738,9 +12838,10 @@ var Review = (function () {
   /** 一条记录的折叠内容（列表和搜索共用） */
   function revItem(it) {
     var r = it.rec;
-    var head = String(r.did || '').split('\n')[0].slice(0, 26);
+    var rawHead = String(r.did || '').split('\n')[0];
+    var head = rawHead.slice(0, 26);
     return '<details class="revhist__item"><summary><b data-rev-jump="' + it.date + '">' + it.date + '</b>' +
-      '<span class="dim">' + (head ? esc(head) + (head.length >= 26 ? '…' : '') : '（没写第一格）') + '</span>' +
+      '<span class="dim">' + (head ? esc(head) + (rawHead.length > 26 ? '…' : '') : '（没写第一格）') + '</span>' +
       (r.ratings && r.ratings.progress ? '<span class="revhist__score">推进 ' + r.ratings.progress + '</span>' : '') +
       '</summary>' +
       (r.did ? '<div class="revhist__row"><em>做了什么</em>' + body(r.did) + '</div>' : '') +
@@ -12793,12 +12894,10 @@ var Review = (function () {
     var rec = all()[pageDate] || null;
     var f = facts(pageDate);
     host.innerHTML = '<div class="revpage">' +
-      factsPanel(f) +
-      formPanel(rec, f) +
-      calPanel() +
-      trendPanel(trend(trendRange)) +
-      recordsPanel() +
-      '</div>';
+      '<div class="revpage-grid">' +
+      '<div class="revpage__main">' + formPanel(rec, f) + recordsPanel() + '</div>' +
+      '<div class="revpage__side">' + factsPanel(f) + calPanel() + trendPanel(trend(trendRange)) + '</div>' +
+      '</div></div>';
     bind(host);
   }
 
@@ -12837,7 +12936,7 @@ var Review = (function () {
         pageDate = jump.dataset.revJump;
         calMonth = pageDate.slice(0, 7);            // 日历跟着切到那个月，免得对不上
         renderPage(host);
-        var form = host.querySelectorAll('.revpage > section')[1];   // 第 2 块就是编辑区
+        var form = host.querySelector('.revform');
         if (form && form.scrollIntoView) form.scrollIntoView({ block: 'start' });
         return;
       }
@@ -12855,7 +12954,7 @@ var Review = (function () {
         var same = cur && +cur.dataset.val === +rate.dataset.val;
         box.querySelectorAll('.rate__dot').forEach(function (b) { b.classList.remove('is-on'); });
         if (!same) rate.classList.add('is-on');      // 再点同一档 = 取消
-        box.querySelector('.rate__val').textContent = same ? '没评' : stars(+rate.dataset.val);
+        box.querySelector('.rate__val').textContent = same ? '未评' : stars(+rate.dataset.val);
         return;
       }
 
@@ -12902,7 +13001,7 @@ var Review = (function () {
     var rec = get();
     var days = streak(all());
     if (rec) {
-      var head = String(rec.next || rec.did || '').split('\n')[0].slice(0, 30);
+      var head = String(rec.next || rec.did || '').split('\n')[0].slice(0, 30).replace(/[。！!？?.]+$/, '');
       return '今天已经写过了' + (days > 1 ? '，连续 <b>' + days + '</b> 天' : '') +
         (head ? ' · ' + esc(head) : '') + '。';
     }
@@ -12970,6 +13069,7 @@ var Settings = (function () {
 
     host.innerHTML =
       '<section class="panel" data-cloud-sync hidden></section>' +
+      '<div class="settings-group">' +
       /* ---------- 学期 ---------- */
       section('semester', '学期与显示', '第 ' + Store.currentWeek() + ' / ' + s.totalWeeks + ' 周 · ' + themeLabel) +
       '<div class="formgrid">' +
@@ -13067,15 +13167,15 @@ var Settings = (function () {
       '</details>' +
       '</details>' +
 
-      section('help', '帮助与版本', '2026.12.14+169') +
+      section('help', '帮助与版本', '2026.12.15+171') +
       '<p>先在「学期与显示」填写开学日期，再从「课表」导入课程。</p>' +
-      '<p class="dim">版本 <b data-ver>2026.12.14+169</b></p>' +
+      '<p class="dim">版本 <b data-ver>2026.12.15+171</b></p>' +
       '<div class="panel__actions panel__actions--wrap">' +
       '<button type="button" class="btn btn--ghost" data-onboard>打开上手向导</button>' +
       '<button type="button" class="btn btn--ghost" data-check-update>检查更新</button>' +
       '<button type="button" class="btn btn--ghost" data-force-update>刷新版本（保留数据）</button>' +
       '<span class="dim" data-update-result></span>' +
-      '</div><div class="dim imp__hint" data-selfcheck>正在自检…</div></details>';
+      '</div><div class="dim imp__hint" data-selfcheck>正在自检…</div></details></div>';
 
     host.querySelectorAll('[data-settings-section]').forEach(function (details) {
       details.addEventListener('toggle', function () {
@@ -13220,7 +13320,7 @@ var Settings = (function () {
    * 用户在页面上看不出是哪一环断了，只能靠猜。所以把答案直接写出来。
    */
   function selfCheck(el) {
-    var ver = '2026.12.14+169';
+    var ver = '2026.12.15+171';
     var from = location.protocol === 'file:' ? '本地文件（双击打开）' : location.origin;
     var parts = [];
     parts.push('版本 <b>' + U.esc(ver) + '</b>');
@@ -13270,7 +13370,7 @@ var Settings = (function () {
     var esc = [];
     if (window.__tmLastError) esc.push(window.__tmLastError);
     var lines = [
-      '版本：' + '2026.12.14+169',
+      '版本：' + '2026.12.15+171',
       '来源：' + (location.protocol === 'file:' ? '本地文件' : location.origin),
       '数据：' + st.courses.length + ' 门课 / ' + st.tasks.length + ' 个任务 / ' + st.plans.length + ' 个计划',
       '作息：' + st.periods.length + ' 节',
@@ -14893,6 +14993,11 @@ var App = (function () {
 
   /* ---------- 主题 ---------- */
 
+  var THEME_ICONS = {
+    dark: navSvg('<circle cx="12" cy="12" r="4"/><path d="M12 2.5v2.2M12 19.3v2.2M4.9 4.9l1.6 1.6M17.5 17.5l1.6 1.6M2.5 12h2.2M19.3 12h2.2M4.9 19.1l1.6-1.6M17.5 6.5l1.6-1.6"/>'),
+    light: navSvg('<path d="M20.2 14.5A8.2 8.2 0 0 1 9.5 3.8a8.2 8.2 0 1 0 10.7 10.7Z"/>')
+  };
+
   function applyTheme() {
     var t = Store.settings().theme || 'auto';
     var resolved = t;
@@ -14901,7 +15006,22 @@ var App = (function () {
     }
     document.documentElement.dataset.theme = resolved;
     var meta = document.querySelector('meta[name="theme-color"]');
-    if (meta) meta.setAttribute('content', resolved === 'dark' ? '#12151c' : '#3f6fd8');
+    if (meta) meta.setAttribute('content', resolved === 'dark' ? '#0c0f16' : '#3f6fd8');
+    var btn = document.querySelector('[data-theme-toggle]');
+    if (btn) {
+      btn.innerHTML = THEME_ICONS[resolved];
+      var nextLabel = resolved === 'dark' ? '切换到浅色模式' : '切换到深色模式';
+      btn.setAttribute('aria-label', nextLabel);
+      btn.setAttribute('title', nextLabel);
+      btn.setAttribute('aria-pressed', resolved === 'dark' ? 'true' : 'false');
+    }
+  }
+
+  function toggleTheme() {
+    var cur = document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light';
+    var next = cur === 'dark' ? 'light' : 'dark';
+    Store.update(function (st) { st.settings.theme = next; }, 'theme:toggle');
+    applyTheme();
   }
 
   /* ---------- 导航 ---------- */
@@ -14969,7 +15089,7 @@ var App = (function () {
         '\n\n数据量：课程 ' + Store.get().courses.length + ' / 任务 ' + Store.get().tasks.length +
         ' / 计划 ' + Store.get().plans.length +
         '\n作息节数：' + Store.periods().length +
-        '\n版本：' + '2026.12.14+169' + ' · ' + location.href;
+        '\n版本：' + '2026.12.15+171' + ' · ' + location.href;
       if (navigator.clipboard && navigator.clipboard.writeText) {
         navigator.clipboard.writeText(text).then(function () {
           Toast.show('错误详情已复制，粘贴给开发者即可', 'ok');
@@ -15582,18 +15702,26 @@ var App = (function () {
 
     viewEl = document.querySelector('[data-view]');
 
-    // 底部导航（手机）+ 侧边导航（桌面）共用同一份定义
+    // 底部导航（手机）+ 侧边导航（桌面）共用同一份定义；桌面侧栏按「日程 / 记录」分组
     document.querySelectorAll('[data-nav-host]').forEach(function (host) {
-      host.innerHTML = navItems.map(function (v) {
-        return '<button type="button" class="' + (host.dataset.navHost === 'tab' ? 'tabbar__btn' : 'nav__item') +
+      var isTab = host.dataset.navHost === 'tab';
+      var html = '';
+      navItems.forEach(function (v) {
+        if (!isTab && v.key === 'today') html += '<div class="nav__group">日程</div>';
+        if (!isTab && v.key === 'grades') html += '<div class="nav__group">记录</div>';
+        html += '<button type="button" class="' + (isTab ? 'tabbar__btn' : 'nav__item') +
           '" data-key="' + v.key + '"><span class="nav__icon" aria-hidden="true">' + v.icon + '</span>' +
           '<span class="nav__label">' + v.label + '</span></button>';
-      }).join('');
+      });
+      host.innerHTML = html;
       host.addEventListener('click', function (e) {
         var b = e.target.closest('[data-key]');
         if (b) go(b.dataset.key);
       });
     });
+
+    var themeBtn = document.querySelector('[data-theme-toggle]');
+    if (themeBtn) themeBtn.addEventListener('click', toggleTheme);
 
     applyTheme();
     if (window.matchMedia) {

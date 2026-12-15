@@ -123,33 +123,31 @@ var Today = (function () {
     var upcoming = Tasks.sorted(Store.get().tasks.filter(function (t) {
       return !t.done && U.parseDateTime(t.due);
     })).slice(0, 3);
-    h += '<div class="today-focus">' + ncHTML +
-      '<section class="panel today-deadlines"><div class="panel__head"><h2>截止提醒</h2>' +
-      (counts.overdue ? '<span class="today-deadlines__late">' + counts.overdue + ' 项逾期</span>' : '') +
-      '<button type="button" class="btn btn--ghost btn--sm" data-goto="tasks">全部任务</button></div>';
-    h += upcoming.length ? '<ul class="ddllist">' + upcoming.map(function (t) {
-      var cd = U.countdown(t.due, now);
-      var c = Store.courseById(t.courseId);
-      return '<li><button type="button" class="ddl ddl--' + cd.level + '" data-open-task="' + U.esc(t.id) + '">' +
-        '<span class="ddl__bar" style="--c:' + (c ? c.color : '#8a94a6') + '"></span>' +
-        '<span class="ddl__main"><strong class="ddl__title">' + U.esc(t.title) + '</strong>' +
-        '<span class="ddl__meta dim">' + U.fmtDateTime(t.due) + (c ? ' · ' + U.esc(c.name) : '') + '</span></span>' +
-        '<span class="ddl__cd">' + cd.text.replace('还剩 ', '') + '</span></button></li>';
-    }).join('') + '</ul>' : '<p class="today-empty dim">没有带截止时间的未完成任务。</p>';
-    h += '</section></div>' + notices;
 
-    /* --- 今日课程 --- */
-    h += '<div class="today-agenda"><section class="panel" data-today-agenda><div class="panel__head"><h3>今天的安排</h3>' +
+    var deadlinesHTML = '<section class="panel today-deadlines"><div class="panel__head"><h2>截止提醒</h2>' +
+      (counts.overdue ? '<span class="today-deadlines__late">' + counts.overdue + ' 项逾期</span>' : '') +
+      '<button type="button" class="btn btn--ghost btn--sm" data-goto="tasks">全部任务</button></div>' +
+      (upcoming.length ? '<ul class="ddllist">' + upcoming.map(function (t) {
+        var cd = U.countdown(t.due, now);
+        var c = Store.courseById(t.courseId);
+        return '<li><button type="button" class="ddl ddl--' + cd.level + '" data-open-task="' + U.esc(t.id) + '">' +
+          '<span class="ddl__bar" style="--c:' + (c ? c.color : '#8a94a6') + '"></span>' +
+          '<span class="ddl__main"><strong class="ddl__title">' + U.esc(t.title) + '</strong>' +
+          '<span class="ddl__meta dim">' + U.fmtDateTime(t.due) + (c ? ' · ' + U.esc(c.name) : '') + '</span></span>' +
+          '<span class="ddl__cd">' + cd.text.replace('还剩 ', '') + '</span></button></li>';
+      }).join('') + '</ul>' : '<p class="today-empty dim">没有带截止时间的未完成任务。</p>') +
+      '</section>';
+
+    var agendaHTML = '<section class="panel" data-today-agenda><div class="panel__head"><h3>今天的安排</h3>' +
       '<span class="panel__actions">' +
       '<button type="button" class="btn btn--ghost btn--sm" data-new-event>+ 活动</button>' +
       '<button type="button" class="btn btn--ghost btn--sm" data-goto="schedule">查看整周课表</button>' +
       '</span></div>';
     if (!timeline.length) {
-      h += '<p class="today-empty dim">今天没有课或活动。</p>';
+      agendaHTML += '<p class="today-empty dim">今天没有课或活动。</p>';
     } else {
-      h += '<div class="timeline">' + timeline.map(function (it) {
+      agendaHTML += '<div class="timeline">' + timeline.map(function (it) {
         if (it.isEvent) {
-          /* 活动：虚线边的样式，时间写真实起止 */
           return '<div class="timeline__item is-event is-' + it.state + '" data-event="' + U.esc(it.event.id) +
             '" style="--c:' + it.event.color + '">' +
             '<div class="timeline__time"><b>' + it.event.start + '</b><span>' + it.event.end + '</span></div>' +
@@ -172,23 +170,20 @@ var Today = (function () {
           '</div>';
       }).join('') + '</div>';
     }
-    h += '</section>';
-    h += '<section class="panel"><div class="panel__head"><h3>未完成任务</h3>' +
-      '<button type="button" class="btn btn--ghost btn--sm" data-new-task>+ 待办</button></div>' +
-      '<div data-today-tasks></div></section></div>';
+    agendaHTML += '</section>';
 
-    /* --- 考试倒计时 --- */
-    /* 考试是哪一天，不是哪一刻，所以按日期算天数（零点到零点），
-       不要用 countdown()——它比的是时刻，考试当天会显示成已逾期。 */
+    var tasksHTML = '<section class="panel"><div class="panel__head"><h3>未完成任务</h3>' +
+      '<button type="button" class="btn btn--ghost btn--sm" data-new-task>+ 待办</button></div>' +
+      '<div data-today-tasks></div></section>';
+
     var exams = Planner.upcomingExams(3);
     var todayMs = U.today().getTime();
-    h += '<section class="panel"><div class="panel__head"><h3>考试倒计时</h3>' +
+    var examsHTML = '<section class="panel"><div class="panel__head"><h3>考试倒计时</h3>' +
       '<button type="button" class="btn btn--ghost btn--sm" data-new-exam>+ 添加考试</button></div>';
     if (!exams.length) {
-      h += '<div class="empty-hint">还一场考试都没安排。期末前把各科考试时间记进来，' +
-        '这里会显示还剩几天。</div>';
+      examsHTML += '<div class="empty-hint empty-hint--compact">还没有安排考试，期末前把考试日期加进来就能倒计时。</div>';
     } else {
-      h += '<ul class="examlist">' + exams.map(function (p) {
+      examsHTML += '<ul class="examlist">' + exams.map(function (p) {
         var dt = U.parseDateTime(p.start);
         if (!dt) return '';
         var days = Math.round((new Date(dt.getFullYear(), dt.getMonth(), dt.getDate()).getTime() - todayMs) / 86400000);
@@ -208,31 +203,38 @@ var Today = (function () {
           '</li>';
       }).join('') + '</ul>';
     }
-    h += '</section>';
+    examsHTML += '</section>';
 
-    /* --- 本周概览 --- */
     var ws = Planner.weekSummary(weekNo);
-    h += '<section class="panel"><div class="panel__head"><h3>本周概览</h3></div>' +
+    var weekHTML = '<section class="panel"><div class="panel__head"><h3>本周概览</h3><span class="dim">第 ' + weekNo + ' 周</span></div>' +
       '<div class="statgrid">' +
       stat(ws.classCount, '节课', '本周课程') +
       stat(ws.hours, '小时', '课时总量') +
       stat(ws.due, '项', '本周 DDL') +
-      stat(counts.done, '项', '已完成任务') +
+      stat(counts.done, '项', '累计已完成') +
       '</div></section>';
 
-    /* --- 今天的总结：今日页只留一行入口，详细内容都在「总结」那一页
-       （以前把整张卡片塞在这里，用户反馈"太挤、也太少"）--- */
-    h += '<section class="panel"><div class="panel__head"><h3>今天的总结</h3>' +
+    var cash = Ledger.daySummary(U.fmtYMD(today));
+    var pulseHTML = '<div class="today-pulse">' +
+      '<section class="panel ledger-today"><div class="panel__head"><h3>今日收支</h3>' +
+      '<span class="ledger-actions"><button type="button" class="btn btn--ghost btn--sm" data-today-ledger-add="expense">+ 记支出</button>' +
+      '<button type="button" class="btn btn--ghost btn--sm" data-goto="ledger">账本</button></span></div>' +
+      '<div class="today-cash__nums">' +
+      '<div><span class="dim">支出</span><b class="is-expense" data-today-ledger-total="expense">' + Ledger.money(cash.expense) + '</b></div>' +
+      '<div><span class="dim">收入</span><b class="is-income" data-today-ledger-total="income">' + Ledger.money(cash.income) + '</b></div>' +
+      '</div><p class="dim today-cash__sub">' + (cash.count ? '今日已记 ' + cash.count + ' 笔' : '今天还没记账') + '</p></section>' +
+      '<section class="panel today-review"><div class="panel__head"><h3>今日总结</h3>' +
       '<button type="button" class="btn btn--ghost btn--sm" data-goto="review">' +
       (Review.get() ? '去看 / 修改' : '去写') + '</button></div>' +
-      '<p class="dim">' + Review.nudgeHTML() + '</p></section>';
+      '<p class="dim today-review__text">' + Review.nudgeHTML() + '</p></section>' +
+      '</div>';
 
-    var cash = Ledger.daySummary(U.fmtYMD(today));
-    h += '<section class="panel ledger-today"><div class="ledger-heading"><div><h3>今日收支</h3>' +
-      '<p>收入 <b data-today-ledger-total="income">' + Ledger.money(cash.income) + '</b> · 支出 <b data-today-ledger-total="expense">' +
-      Ledger.money(cash.expense) + '</b><span class="dim"> · ' + (cash.count ? cash.count + ' 笔已记' : '今天还没记账') + '</span></p></div>' +
-      '<div class="ledger-actions"><button type="button" class="btn btn--ghost btn--sm" data-today-ledger-add="expense">+ 记支出</button>' +
-      '<button type="button" class="btn btn--ghost btn--sm" data-goto="ledger">查看账本</button></div></div></section>';
+    h += notices +
+      '<div class="today-focus">' + ncHTML + deadlinesHTML + '</div>' +
+      '<div class="today-bento">' +
+      '<div class="today-col today-col--main">' + agendaHTML + pulseHTML + weekHTML + '</div>' +
+      '<div class="today-col today-col--side">' + tasksHTML + examsHTML + '</div>' +
+      '</div>';
 
     host.innerHTML = h;
 

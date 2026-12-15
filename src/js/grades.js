@@ -250,7 +250,7 @@ var Grades = (function () {
       h += '<div class="notice notice--tip">加权的分母是<b>已出分的 ' + s.scoredCredits +
         ' 学分</b>；还有 ' + s.pendingCredits + ' 学分没出分，出分后这个数会变。</div>';
     }
-    if (s.best && s.count > 1) {
+    if (s.best && s.worst && s.best.name !== s.worst.name) {
       h += '<p class="dim gfoot">最高 <b>' + esc(s.best.name) + '</b> ' + esc(String(s.best.score)) +
         ' 分 · 最低 <b>' + esc(s.worst.name) + '</b> ' + esc(String(s.worst.score)) + ' 分</p>';
     }
@@ -265,6 +265,8 @@ var Grades = (function () {
 
     if (!s.count) {
       msg = '<p class="dim">先录入成绩，这里就能算出「剩下的课要考多少」。</p>';
+    } else if (!s.scoredCredits && !n.remainingCredits) {
+      msg = '<p class="dim">先把各门课的学分补上，这里就能推演目标分。</p>';
     } else if (!n.remainingCredits) {
       msg = '<p class="gneed__big">全部 ' + n.doneCredits + ' 学分都已出分，' +
         '加权平均 <b>' + r2(s.weightedSum / (s.scoredCredits || 1)).toFixed(2) + '</b>。</p>';
@@ -276,7 +278,7 @@ var Grades = (function () {
         '就算全部考 100 分，加权平均也只有 <b>' + n.maxAvg.toFixed(2) + '</b>。' +
         '把目标调到这个数以下，或者下学期再补。</p>';
     } else if (n.required <= 0) {
-      msg = '<p class="gneed__big">已经<b>稳了</b> ✅</p>' +
+      msg = '<p class="gneed__big">已经<b>稳了</b></p>' +
         '<p class="dim">剩下 ' + n.remainingCount + ' 门（' + n.remainingCredits + ' 学分）' +
         '只要都在 <b>0</b> 分以上，加权平均就不会低于 ' + n.target.toFixed(1) + '。' +
         '现在的下限是 <b>' + n.minAvg.toFixed(2) + '</b>。</p>';
@@ -313,12 +315,14 @@ var Grades = (function () {
 
     h += '<div class="glist">' + list.map(function (g) {
       var st = scoreText(g);
+      var sc = effScore(g);
+      var tier = sc === null ? ' is-pending' : (sc >= 90 ? ' is-high' : (sc >= 80 ? ' is-mid' : (sc < 60 ? ' is-low' : '')));
       return '<div class="grow">' +
         '<div class="grow__main">' +
         '<b class="grow__name">' + esc(g.name) + '</b>' +
         '<span class="grow__meta">' + (g.credit ? esc(String(g.credit)) + ' 学分' : '学分未填') + '</span>' +
         '</div>' +
-        '<div class="grow__score' + (st.gp === null ? ' is-pending' : '') + '">' +
+        '<div class="grow__score' + tier + '">' +
         '<b>' + esc(st.text) + '</b>' +
         (st.gp === null ? '' : '<em>' + st.gp.toFixed(1) + '</em>') +
         '</div>' +
@@ -348,7 +352,7 @@ var Grades = (function () {
       '<table class="grules__table"><thead><tr><th>分数</th><th>绩点</th></tr></thead>' +
       '<tbody>' + rows + '</tbody></table>' +
       '<p class="grules__p dim">五级制课程没有百分制分数时按中值折算：' + levels + '。</p>' +
-      '<p class="grules__p dim">⚠️ 各校规定不同（有的学校 90 分以上算 5.0 制、有的「优」算 90 分）。' +
+      '<p class="grules__p dim">各校规定不同（有的学校 90 分以上算 5.0 制、有的「优」算 90 分）。' +
       '这里的换算只求一个自己能对上账的参考值 —— 保研、出国、评奖学金请以教务系统的正式成绩单为准。</p>' +
       '</details>';
   }
@@ -356,8 +360,7 @@ var Grades = (function () {
   function renderPage(host) {
     var s = summary(null);
     host.innerHTML = '<div class="gradepage">' +
-      summaryPanel(s) +
-      goalPanel(s) +
+      '<div class="grades-top">' + summaryPanel(s) + goalPanel(s) + '</div>' +
       rowsPanel(s) +
       rulesPanel() +
       '</div>';

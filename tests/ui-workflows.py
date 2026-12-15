@@ -483,6 +483,71 @@ addEventListener('DOMContentLoaded', function () {
       checks.weChatBillSkipsPreviouslyImported = billPreview() &&
         !document.querySelector('.modal-root.is-in .btn--primary') && Store.ledger().length === beforeBill + 2;
       Modal.closeAll();
+      Store.update(s => { s.settings.theme = 'light'; }, 'fixture');
+      App.applyTheme();
+      document.querySelector('[data-theme-toggle]').click();
+      const themeToDark = document.documentElement.dataset.theme === 'dark' &&
+        Store.settings().theme === 'dark';
+      document.querySelector('[data-theme-toggle]').click();
+      const themeToLight = document.documentElement.dataset.theme === 'light' &&
+        Store.settings().theme === 'light';
+      Store.update(s => { s.settings.theme = 'auto'; }, 'fixture');
+      App.applyTheme();
+      checks.themeToggleSwitchesAndPersists = themeToDark && themeToLight &&
+        Store.settings().theme === 'auto';
+      checks.sidebarGroupedAndSvgIcons =
+        document.querySelectorAll('[data-nav-host="side"] .nav__svg').length === 8 &&
+        document.querySelectorAll('[data-nav-host="tab"] .nav__svg').length === 8 &&
+        Array.from(document.querySelectorAll('[data-nav-host="side"] .nav__group'),
+          el => el.textContent.trim()).join(',') === '日程,记录';
+      App.go('today');
+      checks.todayBentoAndPulseVisible =
+        !!document.querySelector('.today-focus') &&
+        !!document.querySelector('.today-bento') &&
+        !!document.querySelector('.today-pulse') &&
+        !!document.querySelector('[data-today-ledger-total="expense"]') &&
+        document.querySelectorAll('.today__kpi').length === 3;
+      Store.update(s => {
+        s.grades = [{ id:'grade-zero-credit', name:'零学分课程', credit:0, score:null, level:'', note:'', at:Date.now() }];
+      }, 'fixture');
+      App.go('grades');
+      const zeroCreditGuard = !!document.querySelector('.grades-top') &&
+        !document.querySelector('[data-view]').textContent.includes('全部 0 学分');
+      Store.update(s => {
+        s.grades = [
+          { id:'grade-high', name:'高分课程', credit:3, score:95, level:'', note:'', at:Date.now() },
+          { id:'grade-mid', name:'中分课程', credit:2, score:84, level:'', note:'', at:Date.now() },
+          { id:'grade-low', name:'低分课程', credit:2, score:55, level:'', note:'', at:Date.now() },
+        ];
+      }, 'fixture');
+      const gradeTiers = !!document.querySelector('.grow__score.is-high') &&
+        !!document.querySelector('.grow__score.is-mid') &&
+        !!document.querySelector('.grow__score.is-low');
+      Store.update(s => { s.grades = []; }, 'fixture');
+      checks.gradesZeroCreditGuardAndTiers = zeroCreditGuard && gradeTiers;
+      App.go('review');
+      const reviewLayout = !!document.querySelector('.revpage-grid') &&
+        !!document.querySelector('.revpage__main') &&
+        !!document.querySelector('.revpage__side') &&
+        !!document.querySelector('.revform');
+      const todayReviewKey = U.dateKey(U.today());
+      const jumpCell = Array.from(document.querySelectorAll('.rcal__grid [data-rev-jump]'))
+        .find(el => !el.disabled && el.dataset.revJump !== todayReviewKey && !el.classList.contains('is-on'));
+      if (jumpCell) jumpCell.click();
+      const reviewAfterJump = !!jumpCell && !!document.querySelector('.revform') &&
+        document.querySelector('.revform').textContent.includes(jumpCell.dataset.revJump);
+      const energyFour = document.querySelector('.revform [data-rate="energy"][data-val="4"]');
+      if (energyFour) {
+        energyFour.click();
+        energyFour.click();
+      }
+      const ratingCleared = !!energyFour &&
+        energyFour.closest('.rate').querySelector('.rate__val').textContent === '未评';
+      checks.reviewGridAndCalendarJump = reviewLayout && reviewAfterJump && ratingCleared;
+      App.go('settings');
+      checks.settingsGroupedSections =
+        !!document.querySelector('.settings-group') &&
+        document.querySelectorAll('.settings-group > [data-settings-section]').length === 7;
       checks.scriptPolicyEnforced = !window.policyCanaryLoaded &&
         policyViolations.includes(location.origin + '/canary.js');
       const views = ['today','schedule','tasks','planner','grades','review','settings','ledger'];
@@ -574,6 +639,8 @@ with ThreadingHTTPServer(('127.0.0.1',0),Handler) as server, tempfile.TemporaryD
             'existingCodeRequiresEmail', 'existingCodeSkipsSending',
             'otpRejectsIncompleteCode', 'otpRetryUsesSameEmail', 'otpLoadsExistingData', 'otpNotStored',
             'weChatBillPreviewsWithoutSaving', 'weChatBillSavesMinimalEntries', 'weChatBillSkipsPreviouslyImported',
+            'themeToggleSwitchesAndPersists', 'sidebarGroupedAndSvgIcons', 'todayBentoAndPulseVisible',
+            'gradesZeroCreditGuardAndTiers', 'reviewGridAndCalendarJump', 'settingsGroupedSections',
         )
         failures = [check for check in expected if checks.get(check) is not True]
         failures += [
