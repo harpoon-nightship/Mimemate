@@ -140,7 +140,7 @@ var App = (function () {
   /** 哪些模块没加载进来（文件被截断/复制不完整时会缺） */
   function missingModules() {
     var want = ['U', 'Store', 'Toast', 'Modal', 'Courses', 'Importer',
-      'Tasks', 'Planner', 'Grades', 'Today', 'Settings'];
+      'Tasks', 'Planner', 'Grades', 'WeChatBill', 'Ledger', 'Today', 'Settings'];
     var miss = [];
     want.forEach(function (n) {
       if (typeof window[n] === 'undefined') miss.push(n);
@@ -768,8 +768,28 @@ var App = (function () {
       else if (mq.addListener) mq.addListener(onChange);
     }
 
-    var hash = (location.hash || '').replace('#', '');
-    if (VIEWS.some(function (v) { return v.key === hash; })) current = hash;
+    function parseHash(raw) {
+      var text = String(raw || '').replace(/^#/, '');
+      var idx = text.indexOf('?');
+      return {
+        route: idx >= 0 ? text.slice(0, idx) : text,
+        query: idx >= 0 ? text.slice(idx + 1) : ''
+      };
+    }
+
+    function handleRouteQuery(parsed) {
+      if (parsed.route === 'ledger' && parsed.query && typeof Ledger !== 'undefined' && Ledger.openQuickFromQuery) {
+        var opened = Ledger.openQuickFromQuery(parsed.query);
+        if (opened) {
+          try { history.replaceState(null, '', '#ledger'); } catch (e) { /* file:// 下可能受限 */ }
+          return true;
+        }
+      }
+      return false;
+    }
+
+    var initialHash = parseHash(location.hash);
+    if (VIEWS.some(function (v) { return v.key === initialHash.route; })) current = initialHash.route;
 
     render();
 
@@ -783,8 +803,11 @@ var App = (function () {
     });
 
     window.addEventListener('hashchange', function () {
-      var route = location.hash.slice(1);
-      if (route !== current && VIEWS.some(function (v) { return v.key === route; })) go(route, { silent: true });
+      var parsed = parseHash(location.hash);
+      if (VIEWS.some(function (v) { return v.key === parsed.route; })) {
+        if (parsed.route !== current) go(parsed.route, { silent: true });
+        handleRouteQuery(parsed);
+      }
     });
 
     window.addEventListener('storage', function (e) {
@@ -806,8 +829,9 @@ var App = (function () {
     autoUpdateCheck();
 
     var cloudEntryActive = typeof CloudSync !== 'undefined' && CloudSync.init();
-    if (receivingSchool || cloudEntryActive || (typeof CloudConfig !== 'undefined' && CloudConfig.demo)) {
-      // Incoming imports and resumed accounts have their own initialization flow.
+    var quickLedgerOpened = handleRouteQuery(initialHash);
+    if (receivingSchool || cloudEntryActive || quickLedgerOpened || (typeof CloudConfig !== 'undefined' && CloudConfig.demo)) {
+      // Incoming imports, quick ledger links and resumed accounts have their own initialization flow.
     } else if (Store.get().courses.length === 0 && Store.get().tasks.length === 0 && Store.get().plans.length === 0) {
       setTimeout(welcome, 300);
     } else {

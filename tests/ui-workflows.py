@@ -548,6 +548,144 @@ addEventListener('DOMContentLoaded', function () {
       checks.settingsGroupedSections =
         !!document.querySelector('.settings-group') &&
         document.querySelectorAll('.settings-group > [data-settings-section]').length === 7;
+      App.go('ledger');
+      const billTsv = [
+        ['交易时间','交易类型','交易对方','商品','收/支','金额（元）','当前状态','交易单号','备注'],
+        ['2026-12-02 12:00:00','商户消费','二饭堂','午餐','支出','18.50','支付成功','51000000000000000001','绝密隐私备注888'],
+        ['2026-12-02 12:05:00','商户消费','羊城通地铁','出行','支出','6.00','支付成功','51000000000000000002','绝密隐私备注888'],
+        ['2026-12-02 12:10:00','商户消费','某小店','纸巾','支出','9.90','支付成功','51000000000000000003','绝密隐私备注888'],
+      ].map(row => row.join('\t')).join('\n');
+      const beforeAutoBill = Store.ledger().length;
+      const autoBillModal = openBill();
+      autoBillModal.querySelector('textarea').value = billTsv;
+      autoBillModal.querySelector('.btn--primary').click();
+      await waitFor(() => !!document.querySelector('.modal-root.is-in [data-bill-cats]'));
+      const autoModal = document.querySelector('.modal-root.is-in');
+      const autoCat0 = autoModal.querySelector('[data-bill-cat="0"]');
+      const autoCat1 = autoModal.querySelector('[data-bill-cat="1"]');
+      const autoCatsInitial = autoCat0?.value === '餐饮' && autoCat1?.value === '交通';
+      autoCat1.value = '日用';
+      autoCat1.dispatchEvent(new Event('change', {bubbles:true}));
+      const autoSkipPick = autoModal.querySelector('[data-bill-pick="2"]');
+      autoSkipPick.checked = false;
+      autoSkipPick.dispatchEvent(new Event('change', {bubbles:true}));
+      autoModal.querySelector('.btn--primary').click();
+      const autoLedger = Store.ledger();
+      const lunchEntry = autoLedger.find(entry => entry.amountCents === 1850);
+      const subwayEntry = autoLedger.find(entry => entry.amountCents === 600);
+      checks.weChatBillAutoClassifiesAndAllowsEdit = autoCatsInitial &&
+        autoLedger.length === beforeAutoBill + 2 &&
+        lunchEntry?.category === '餐饮' && lunchEntry?.note === '微信账单' &&
+        subwayEntry?.category === '日用' && subwayEntry?.note === '微信账单' &&
+        !JSON.stringify(autoLedger).includes('绝密隐私备注888') &&
+        !JSON.stringify(autoLedger).includes('51000000000000000001');
+      Modal.closeAll();
+      const sheetRows = [
+        ['交易时间','交易类型','收/支','金额(元)','当前状态','交易单号','交易对方','商品','备注'],
+        ['2026-12-02 12:00:00','商户消费','支出','32.50','支付成功','52000000000000000001','星巴克123456789012','拿铁','绝密xlsx备注777'],
+      ];
+      const excelCol = index => String.fromCharCode(65 + index);
+      const xlsxSheetXml = '<worksheet><sheetData>' + sheetRows.map((row, r) =>
+        '<row r="' + (r + 1) + '">' + row.map((value, c) =>
+          '<c r="' + excelCol(c) + (r + 1) + '" t="inlineStr"><is><t>' + value + '</t></is></c>').join('') +
+        '</row>').join('') + '</sheetData></worksheet>';
+      const zipBytes = (() => {
+        const enc = new TextEncoder();
+        const nameBytes = enc.encode('xl/worksheets/sheet1.xml');
+        const dataBytes = enc.encode(xlsxSheetXml);
+        const local = new Uint8Array(30 + nameBytes.length);
+        const lv = new DataView(local.buffer);
+        lv.setUint32(0, 0x04034b50, true);
+        lv.setUint16(4, 20, true);
+        lv.setUint16(8, 0, true);
+        lv.setUint32(18, dataBytes.length, true);
+        lv.setUint32(22, dataBytes.length, true);
+        lv.setUint16(26, nameBytes.length, true);
+        local.set(nameBytes, 30);
+        const central = new Uint8Array(46 + nameBytes.length);
+        const cv = new DataView(central.buffer);
+        cv.setUint32(0, 0x02014b50, true);
+        cv.setUint16(4, 20, true);
+        cv.setUint16(6, 20, true);
+        cv.setUint32(20, dataBytes.length, true);
+        cv.setUint32(24, dataBytes.length, true);
+        cv.setUint16(28, nameBytes.length, true);
+        cv.setUint32(42, 0, true);
+        central.set(nameBytes, 46);
+        const centralOffset = local.length + dataBytes.length;
+        const eocd = new Uint8Array(22);
+        const ev = new DataView(eocd.buffer);
+        ev.setUint32(0, 0x06054b50, true);
+        ev.setUint16(8, 1, true);
+        ev.setUint16(10, 1, true);
+        ev.setUint32(12, central.length, true);
+        ev.setUint32(16, centralOffset, true);
+        const out = new Uint8Array(centralOffset + central.length + eocd.length);
+        out.set(local, 0);
+        out.set(dataBytes, local.length);
+        out.set(central, centralOffset);
+        out.set(eocd, centralOffset + central.length);
+        return out;
+      })();
+      const beforeXlsxBill = Store.ledger().length;
+      const xlsxModal = openBill();
+      const xlsxTransfer = new DataTransfer();
+      xlsxTransfer.items.add(new File([zipBytes], 'wechat-bill.xlsx',
+        {type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}));
+      xlsxModal.querySelector('input[type="file"]').files = xlsxTransfer.files;
+      xlsxModal.querySelector('.btn--primary').click();
+      await waitFor(() => !!document.querySelector('.modal-root.is-in [data-bill-cats]'));
+      const xlsxPreview = document.querySelector('.modal-root.is-in');
+      const keepMerchantBox = xlsxPreview.querySelector('[data-bill-keep-merchant]');
+      keepMerchantBox.checked = true;
+      keepMerchantBox.dispatchEvent(new Event('change', {bubbles:true}));
+      xlsxPreview.querySelector('.btn--primary').click();
+      const xlsxLedger = Store.ledger();
+      const latteEntry = xlsxLedger.find(entry => entry.amountCents === 3250);
+      checks.weChatBillXlsxFileImports = xlsxLedger.length === beforeXlsxBill + 1 &&
+        latteEntry?.category === '餐饮' && latteEntry?.note === '星巴克' &&
+        !JSON.stringify(xlsxLedger).includes('绝密xlsx备注777') &&
+        !JSON.stringify(xlsxLedger).includes('52000000000000000001');
+      Modal.closeAll();
+      App.go('ledger');
+      document.querySelector('[data-ledger-add="expense"]').click();
+      const beforeQuick = Store.ledger().length;
+      const quickModal = document.querySelector('.modal-root.is-in');
+      quickModal.querySelector('[data-ledger-quick-input]').value = '微信支付付款 26.80元 美团外卖';
+      quickModal.querySelector('[data-ledger-quick-apply]').click();
+      checks.ledgerQuickTextPrefillsEditor =
+        quickModal.querySelector('[name="amount"]')?.value === '26.80' &&
+        quickModal.querySelector('[name="type"]')?.value === 'expense' &&
+        quickModal.querySelector('[name="category"]')?.value === '餐饮' &&
+        quickModal.querySelector('[name="note"]')?.value === '美团外卖' &&
+        Store.ledger().length === beforeQuick;
+      Modal.closeAll();
+      const beforeRoute = Store.ledger().length;
+      location.hash = '#ledger?quick=income&amount=500&note=' + encodeURIComponent('国家奖学金');
+      await pause(60);
+      await waitFor(() => !!document.querySelector('.modal-root.is-in [name="type"]'));
+      const routeModal = document.querySelector('.modal-root.is-in');
+      checks.ledgerShortcutRoutePrefillsWithoutSaving =
+        !!routeModal &&
+        routeModal.querySelector('[name="type"]')?.value === 'income' &&
+        routeModal.querySelector('[name="amount"]')?.value === '500.00' &&
+        routeModal.querySelector('[name="category"]')?.value === '奖学金' &&
+        routeModal.querySelector('[name="note"]')?.value === '国家奖学金' &&
+        Store.ledger().length === beforeRoute &&
+        location.hash === '#ledger';
+      Modal.closeAll();
+      App.go('ledger');
+      document.querySelector('[data-ledger-shortcut]').click();
+      const shortcutModal = document.querySelector('.modal-root.is-in');
+      const shortcutGuideVisible = !!shortcutModal?.querySelector('.shortcut-card') &&
+        !!shortcutModal?.querySelector('[data-shortcut-url]');
+      shortcutModal.querySelector('[data-shortcut-input]').value = '奶茶 15.5';
+      shortcutModal.querySelector('[data-shortcut-go]').click();
+      const shortcutConfirm = document.querySelector('.modal-root.is-in');
+      checks.ledgerShortcutGuideModalWorks = shortcutGuideVisible &&
+        shortcutConfirm?.querySelector('[name="amount"]')?.value === '15.50' &&
+        shortcutConfirm?.querySelector('[name="category"]')?.value === '餐饮';
+      Modal.closeAll();
       checks.scriptPolicyEnforced = !window.policyCanaryLoaded &&
         policyViolations.includes(location.origin + '/canary.js');
       const views = ['today','schedule','tasks','planner','grades','review','settings','ledger'];
@@ -641,6 +779,9 @@ with ThreadingHTTPServer(('127.0.0.1',0),Handler) as server, tempfile.TemporaryD
             'weChatBillPreviewsWithoutSaving', 'weChatBillSavesMinimalEntries', 'weChatBillSkipsPreviouslyImported',
             'themeToggleSwitchesAndPersists', 'sidebarGroupedAndSvgIcons', 'todayBentoAndPulseVisible',
             'gradesZeroCreditGuardAndTiers', 'reviewGridAndCalendarJump', 'settingsGroupedSections',
+            'weChatBillAutoClassifiesAndAllowsEdit', 'weChatBillXlsxFileImports',
+            'ledgerQuickTextPrefillsEditor', 'ledgerShortcutRoutePrefillsWithoutSaving',
+            'ledgerShortcutGuideModalWorks',
         )
         failures = [check for check in expected if checks.get(check) is not True]
         failures += [

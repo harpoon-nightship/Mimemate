@@ -69,59 +69,53 @@ var Ledger = (function () {
     });
   }
 
-  var BILL_LIMIT = 2 * 1024 * 1024;
+  var BILL_LIMIT = WeChatBill.BILL_LIMIT;
+  var PREVIEW_MAX_ROWS = 50;
 
-  async function parseWeChatBill(text) {
-    if (!text.length || text.length > BILL_LIMIT) throw new Error('请选择 2 MB 以内的账单。');
-    if (!globalThis.crypto?.subtle) throw new Error('请使用 HTTPS 站点或本机预览导入账单。');
-    var fields = ['交易时间', '交易类型', '收/支', '金额(元)', '当前状态', '交易单号'];
-    var lines = text.replace(/^\uFEFF/, '').split(/\r?\n/);
-    var start = lines.findIndex(function (line) { return line.includes('交易时间') && line.includes('交易单号'); });
-    if (start < 0) throw new Error('找不到微信支付账单表头，请选择个人对账明细。');
-    var delim = lines[start].includes('\t') ? '\t' : ',';
-    var rows = Importer.matrixFromText(lines.slice(start).join('\n'), delim, false);
-    var headings = rows[0].map(function (cell) { return cell.text.replace(/（/g, '(').replace(/）/g, ')'); });
-    var columns = fields.map(function (heading) { return headings.indexOf(heading); });
-    if (columns.includes(-1) || columns.some(function (column) { return headings.lastIndexOf(headings[column]) !== column; })) {
-      throw new Error('账单列不完整，请保留交易时间、类型、收支、金额、状态和交易单号。');
-    }
-    var pending = new Map();
-    var skipped = 0, duplicates = 0;
-    for (var row of rows.slice(1)) {
-      var [time, kind, direction, amount, status, order] = columns.map(function (index) { return row[index]?.text || ''; });
-      var date = time.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})(?:$|[ T])/);
-      date = date && [date[1], date[2].padStart(2, '0'), date[3].padStart(2, '0')].join('-');
-      var cents = Store.moneyCents(amount.replace(/^[¥￥]\s*/, ''));
-      var type = direction === '支出' ? 'expense' : direction === '收入' ? 'income' : null;
-      var success = /^(支付成功|交易成功|已收钱|对方已收钱|已收款|收款成功|已到账)$/.test(status);
-      if (!type || !date || !Store.ledgerDate(date) || cents === null || !success ||
-          /退款|提现|充值|理财|还款/.test(kind) || !/^\d{16,40}$/.test(order)) {
-        skipped++;
-        continue;
-      }
-      if (pending.has(order)) { duplicates++; continue; }
-      pending.set(order, { type: type, date: date, amountCents: cents, category: '其他', note: '微信账单' });
-    }
-    var encoder = new TextEncoder();
-    var entries = await Promise.all(Array.from(pending, async function ([order, entry]) {
-      var digest = await crypto.subtle.digest('SHA-256', encoder.encode('wechat-pay:' + order));
-      entry.id = 'wxpay-' + Array.from(new Uint8Array(digest), function (byte) {
-        return byte.toString(16).padStart(2, '0');
-      }).join('');
-      return entry;
-    }));
-    return { entries: entries, skipped: skipped, duplicates: duplicates };
+  function formatSkipReasons(reasons) {
+    if (!reasons) return '';
+    var parts = [];
+    if (reasons.neutral) parts.push('不计收支 ' + reasons.neutral);
+    if (reasons.refundOrTransfer) parts.push('退款/转入转出 ' + reasons.refundOrTransfer);
+    if (reasons.status) parts.push('未完成状态 ' + reasons.status);
+    if (reasons.badOrder) parts.push('单号异常（可能被表格转为科学计数法） ' + reasons.badOrder);
+    if (reasons.invalid) parts.push('日期或金额无效 ' + reasons.invalid);
+    return parts.length ? '跳过明细：' + parts.join(' · ') : '';
+  }
+
+  function categorySummaryHTML(items) {
+    var map = Object.create(null);
+    var order = [];
+    items.forEach(function (item) {
+      if (!item.selected) return;
+      var key = (item.type === 'income' ? '收入·' : '') + item.category;
+      if (!map[key]) { map[key] = { label: key, type: item.type, count: 0, cents: 0 }; order.push(key); }
+      map[key].count++;
+      map[key].cents += item.amountCents;
+    });
+    if (!order.length) return '<span class="dim">暂未勾选要导入的账目</span>';
+    order.sort(function (a, b) { return map[b].cents - map[a].cents; });
+    return order.map(function (key) {
+      var g = map[key];
+      return '<span class="bill-cat' + (g.type === 'income' ? ' is-income' : '') + '">' +
+        U.esc(g.label) + ' <em>' + g.count + '笔</em> <b>' + money(g.cents) + '</b></span>';
+    }).join('');
   }
 
   function openBillImport() {
     var reading = false;
     Modal.open({
       title: '导入微信账单',
-      html: '<p>选择微信支付「用于个人对账」的 CSV，或从表格中复制包含表头的交易明细。</p>' +
-        '<p class="dim">账单在浏览器内解析。已开启账目同步时，确认入账的记录会随账本同步。</p>' +
-        '<label class="field">账单文件<input class="input" type="file" accept=".csv,.tsv,text/csv"></label>' +
-        '<label class="field">粘贴表格<textarea class="input input--area" rows="3"></textarea></label>' +
-        '<p class="dim">请保留交易单号的完整数字。退款、充值提现和未完成交易会跳过。</p>' +
+      html: '<p>直接选微信支付导出的 <b>.xlsx / .csv</b> 个人对账单，或从表格中复制含表头的交易明细。</p>' +
+        '<p class="dim">全程在浏览器本机解析，按商户与商品自动归类；默认不写入原始交易单号和账单备注列。开启账目同步时，确认入账的记录会随账本同步。</p>' +
+        '<label class="field"><span class="field__label">账单文件（支持 .xlsx / .csv / .tsv）</span>' +
+        '<input class="input" type="file" accept=".xlsx,.csv,.tsv,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"></label>' +
+        '<label class="field"><span class="field__label">或粘贴表格明细</span>' +
+        '<textarea class="input input--area" rows="3" placeholder="从 Excel / WPS 打开微信账单后，复制含表头的多行明细粘贴到这里"></textarea></label>' +
+        '<details class="bill-guide"><summary>微信里怎么导出个人账单？</summary>' +
+        '<ol><li>微信 → 我 → 服务 → 钱包 → 右上角「账单」</li>' +
+        '<li>点右上角「常见问题」→「下载账单」→ 选「用于个人对账」</li>' +
+        '<li>选时间范围发到邮箱或文件传输助手，解压出 <code>.xlsx</code> 或 <code>.csv</code> 直接上传（不要用表格二次保存以免破坏单号）</li></ol></details>' +
         '<p class="dim" role="status" data-bill-status></p>',
       buttons: [{ label: '预览', className: 'btn--primary', close: false, onClick: function (_, modal) {
         if (reading) return;
@@ -131,16 +125,12 @@ var Ledger = (function () {
         if (!pasted && !file) { status.textContent = '请选择文件或粘贴表格。'; return; }
         if (!pasted && file.size > BILL_LIMIT) { status.textContent = '请选择 2 MB 以内的账单。'; return; }
         reading = true;
-        status.textContent = '正在本机解析…';
+        status.textContent = '正在本机解析并自动分类…';
         (async function () {
           try {
-            var text = pasted;
-            if (!text) {
-              var bytes = await file.arrayBuffer();
-              try { text = new TextDecoder('utf-8', { fatal: true }).decode(bytes); }
-              catch (_) { text = new TextDecoder('gb18030').decode(bytes); }
-            }
-            var result = await parseWeChatBill(text);
+            var result = pasted
+              ? await WeChatBill.parseText(pasted)
+              : await WeChatBill.parseBytes(await file.arrayBuffer(), file.name);
             if (!modal.active()) return;
             modal.close(null);
             previewBill(result);
@@ -154,40 +144,212 @@ var Ledger = (function () {
 
   function previewBill(result) {
     var existing = new Set(Store.ledger().map(function (entry) { return entry.id; }));
-    var entries = result.entries.filter(function (entry) { return !existing.has(entry.id); });
-    var duplicates = result.duplicates + result.entries.length - entries.length;
-    var rows = entries.slice(0, 10).map(function (entry) {
-      return '<li>' + entry.date + ' · ' + (entry.type === 'income' ? '收入 ' : '支出 ') + money(entry.amountCents) + '</li>';
+    var items = result.entries
+      .filter(function (entry) { return !existing.has(entry.id); })
+      .map(function (entry) {
+        return {
+          id: entry.id,
+          type: entry.type,
+          date: entry.date,
+          amountCents: entry.amountCents,
+          category: entry.category,
+          merchantHint: entry.merchantHint || '',
+          selected: true
+        };
+      });
+    var duplicates = result.duplicates + result.entries.length - items.length;
+    var reasonsText = formatSkipReasons(result.skippedReasons);
+    var shown = items.slice(0, PREVIEW_MAX_ROWS);
+
+    var rowsHTML = shown.map(function (item, idx) {
+      var cats = Store.LEDGER_CATEGORIES[item.type] || ['其他'];
+      var opts = cats.map(function (c) {
+        return '<option value="' + U.esc(c) + '"' + (c === item.category ? ' selected' : '') + '>' + U.esc(c) + '</option>';
+      }).join('');
+      var inc = item.type === 'income';
+      return '<div class="bill-row" data-bill-row="' + idx + '">' +
+        '<input type="checkbox" class="bill-row__pick" data-bill-pick="' + idx + '" checked aria-label="选择导入此笔">' +
+        '<div class="bill-row__main"><span class="bill-row__date">' + U.esc(item.date) + '</span>' +
+        (item.merchantHint ? '<span class="bill-row__hint dim">' + U.esc(item.merchantHint) + '</span>' : '') +
+        '</div>' +
+        '<select class="input input--inline bill-row__cat" data-bill-cat="' + idx + '" aria-label="修改分类">' + opts + '</select>' +
+        '<b class="bill-row__amt ' + (inc ? 'is-income' : 'is-expense') + '">' + (inc ? '+' : '−') + money(item.amountCents) + '</b>' +
+        '</div>';
     }).join('');
+
     var importButton = {
-      label: '确认导入 ' + entries.length + ' 笔', className: 'btn--primary', onClick: function () {
+      label: '确认导入 ' + items.length + ' 笔', className: 'btn--primary', onClick: function (_, modal) {
+        var keepMerchant = !!modal.body.querySelector('[data-bill-keep-merchant]')?.checked;
+        var chosen = items.filter(function (item) { return item.selected; }).map(function (item) {
+          return {
+            id: item.id,
+            type: item.type,
+            date: item.date,
+            amountCents: item.amountCents,
+            category: item.category,
+            note: (keepMerchant && item.merchantHint) ? item.merchantHint : '微信账单'
+          };
+        });
+        if (!chosen.length) { Toast.show('请至少勾选一笔要导入的账目', 'warn'); return false; }
         try {
-          var added = Store.importLedgerEntries(entries);
+          var added = Store.importLedgerEntries(chosen);
           if (added) {
             resetFilters();
-            selectMonth(entries.reduce(function (latest, entry) { return entry.date > latest ? entry.date : latest; }, '').slice(0, 7));
+            selectMonth(chosen.reduce(function (latest, entry) { return entry.date > latest ? entry.date : latest; }, '').slice(0, 7));
             App.render();
           }
           Toast.show(added ? '已导入 ' + added + ' 笔微信账单' : '这些账目已导入', 'ok');
         } catch (error) { Toast.show(error.message, 'error'); return false; }
       }
     };
-    Modal.open({
+
+    var modal = Modal.open({
       title: '确认微信账单',
-      html: '<p>可导入 <b>' + entries.length + '</b> 笔，重复 ' + duplicates + ' 笔，跳过 ' + result.skipped + ' 笔。</p>' +
-        (rows ? '<ul>' + rows + '</ul>' : '<p>没有新的可入账交易，请核对表头、交易状态和完整交易单号。</p>') +
-        (entries.length > 10 ? '<p class="dim">仅预览前 10 笔。</p>' : ''),
-      buttons: [{ label: '关闭', className: 'btn--ghost' }, entries.length ? importButton : null]
+      wide: items.length > 0,
+      html: '<p class="bill-summary">可导入 <b data-bill-selected-count>' + items.length + '</b> 笔，重复 ' + duplicates + ' 笔，跳过 ' + result.skipped + ' 笔。</p>' +
+        (reasonsText ? '<p class="dim bill-reasons">' + U.esc(reasonsText) + '</p>' : '') +
+        (items.length
+          ? '<div class="bill-cats" data-bill-cats>' + categorySummaryHTML(items) + '</div>' +
+            '<label class="bill-opt"><input type="checkbox" data-bill-keep-merchant>' +
+            '<span>将脱敏短商户名写入备注（默认统一记为「微信账单」，不读取原账单备注列）</span></label>' +
+            '<div class="bill-list">' + rowsHTML + '</div>' +
+            (items.length > PREVIEW_MAX_ROWS ? '<p class="dim bill-more">仅展示前 ' + PREVIEW_MAX_ROWS + ' 笔用于微调，其余 ' + (items.length - PREVIEW_MAX_ROWS) + ' 笔将按自动分类一同入账。</p>' : '')
+          : '<p class="dim">没有新的可入账交易，请核对表头、交易状态和完整交易单号。</p>'),
+      buttons: [{ label: '关闭', className: 'btn--ghost' }, items.length ? importButton : null]
     });
+
+    if (items.length) {
+      var refreshSummary = function () {
+        var count = items.filter(function (item) { return item.selected; }).length;
+        var countEl = modal.body.querySelector('[data-bill-selected-count]');
+        if (countEl) countEl.textContent = String(count);
+        var catsEl = modal.body.querySelector('[data-bill-cats]');
+        if (catsEl) catsEl.innerHTML = categorySummaryHTML(items);
+        var btn = modal.root.querySelector('.modal__foot .btn--primary');
+        if (btn) {
+          btn.textContent = '确认导入 ' + count + ' 笔';
+          btn.disabled = count === 0;
+        }
+      };
+      modal.body.onchange = function (event) {
+        var pick = event.target.closest('[data-bill-pick]');
+        if (pick) {
+          var idx = +pick.dataset.billPick;
+          if (items[idx]) {
+            items[idx].selected = pick.checked;
+            var rowEl = pick.closest('.bill-row');
+            if (rowEl) rowEl.classList.toggle('is-off', !pick.checked);
+            refreshSummary();
+          }
+          return;
+        }
+        var sel = event.target.closest('[data-bill-cat]');
+        if (sel) {
+          var idx2 = +sel.dataset.billCat;
+          if (items[idx2]) {
+            items[idx2].category = sel.value;
+            refreshSummary();
+          }
+        }
+      };
+    }
+  }
+
+  function shortcutBaseUrl() {
+    if (typeof location !== 'undefined' && /^https?:$/i.test(location.protocol) && location.origin && location.origin !== 'null') {
+      return location.origin + location.pathname;
+    }
+    return 'https://timemate-nightship.top/';
+  }
+
+  function openShortcutGuide() {
+    var base = shortcutBaseUrl();
+    var demoLink = base + '#ledger?quick=expense&amount=18.5&category=' + encodeURIComponent('餐饮') + '&note=' + encodeURIComponent('食堂');
+    var modal = Modal.open({
+      title: '微信付款后 3 秒记账',
+      html: '<div class="shortcut-card">' +
+        '<h4>方式一：直接粘贴微信支付通知或短句</h4>' +
+        '<p class="dim">付完款复制通知文本或随手打一句，自动识别收支方向、金额和分类，确认后入账。</p>' +
+        '<div class="quick-parse__row">' +
+        '<input class="input" type="text" data-shortcut-input placeholder="例如：微信支付付款 18.50元 二饭堂">' +
+        '<button type="button" class="btn btn--primary btn--sm" data-shortcut-go>识别并记账</button>' +
+        '</div>' +
+        '<p class="dim quick-parse__status" data-shortcut-status></p>' +
+        '</div>' +
+        '<div class="shortcut-card">' +
+        '<h4>方式二：配合手机快捷指令 / 桌面快捷方式</h4>' +
+        '<p class="dim">用下面格式的链接打开 TimeMate，会自动弹出预填好的确认框（不会静默写入，安全可控）：</p>' +
+        '<code class="shortcut-card__url" data-shortcut-url>' + U.esc(demoLink) + '</code>' +
+        '<div class="shortcut-card__ops">' +
+        '<button type="button" class="btn btn--ghost btn--sm" data-shortcut-copy>复制示例链接</button>' +
+        '<button type="button" class="btn btn--ghost btn--sm" data-shortcut-try>试一下这个链接</button>' +
+        '</div>' +
+        '<ol class="shortcut-card__steps">' +
+        '<li><b>iOS 快捷指令</b>：新建快捷指令 → 添加「要求输入（数字）」和「URL 编码」→「打开 URL」填入 <code>' + U.esc(base) + '#ledger?quick=expense&amp;amount=[输入]&amp;note=[备注]</code>，可绑定轻点背面两下。</li>' +
+        '<li><b>传整段通知</b>：也可以直接传 <code>#ledger?text=[剪贴板URL编码]</code>，进页面自动解析金额和分类。</li>' +
+        '<li><b>月底集中补录</b>：点记账页「导入微信账单」直接拖入微信导出的 <code>.xlsx</code> 文件，自动去重。</li>' +
+        '</ol></div>',
+      buttons: [{ label: '关闭', className: 'btn--ghost' }]
+    });
+
+    function runPaste() {
+      var input = modal.body.querySelector('[data-shortcut-input]');
+      var status = modal.body.querySelector('[data-shortcut-status]');
+      var parsed = WeChatBill.parseQuickText(input ? input.value : '');
+      if (!parsed) {
+        status.textContent = '没识别到有效金额，可以试试输入「微信支付付款 18.50元 二饭堂」或「奶茶 15.5」。';
+        return;
+      }
+      modal.close(null);
+      openEditor(null, parsed.type, parsed.date, {
+        type: parsed.type,
+        amount: (parsed.amountCents / 100).toFixed(2),
+        date: parsed.date,
+        category: parsed.category,
+        note: parsed.note
+      });
+    }
+
+    modal.body.onclick = function (event) {
+      if (event.target.closest('[data-shortcut-go]')) { runPaste(); return; }
+      if (event.target.closest('[data-shortcut-copy]')) {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(demoLink).then(function () {
+            Toast.show('已复制快捷记账链接', 'ok');
+          }, function () { Toast.show('复制失败，请手动选中上方链接复制', 'warn'); });
+        } else {
+          Toast.show('请手动选中上方链接复制', 'info');
+        }
+        return;
+      }
+      if (event.target.closest('[data-shortcut-try]')) {
+        modal.close(null);
+        openQuickFromQuery('quick=expense&amount=18.5&category=' + encodeURIComponent('餐饮') + '&note=' + encodeURIComponent('食堂'));
+      }
+    };
+    var pasteInput = modal.body.querySelector('[data-shortcut-input]');
+    if (pasteInput) {
+      pasteInput.addEventListener('keydown', function (event) {
+        if (event.key === 'Enter' && !event.isComposing) { event.preventDefault(); runPaste(); }
+      });
+    }
+  }
+
+  function openQuickFromQuery(query) {
+    var parsed = WeChatBill.parseQuickRoute(query);
+    if (!parsed) return false;
+    openEditor(null, parsed.type, parsed.date, parsed);
+    return true;
   }
 
   function overview(month, totals) {
     return '<section class="panel ledger-overview">' +
       '<div class="ledger-heading"><div><h3>每一笔，都记清楚</h3>' +
-      '<p class="dim">日常收支随手记，月底回看钱花在哪里。</p></div>' +
+      '<p class="dim">日常收支随手记，月底可直接导入微信 .xlsx / .csv 账单。</p></div>' +
       '<div class="ledger-actions"><button type="button" class="btn btn--primary" data-ledger-add="expense">+ 记支出</button>' +
       '<button type="button" class="btn btn--ghost" data-ledger-add="income">+ 记收入</button>' +
-      '<button type="button" class="btn btn--ghost" data-ledger-import>导入微信账单</button></div></div>' +
+      '<button type="button" class="btn btn--ghost" data-ledger-import>导入微信账单</button>' +
+      '<button type="button" class="btn btn--ghost" data-ledger-shortcut>快捷记账</button></div></div>' +
       '<div class="ledger-monthbar"><div class="ledger-monthpick">' +
       '<button type="button" class="btn btn--ghost btn--sm" data-ledger-month-step="-1" aria-label="上个月">‹</button>' +
       '<label><span class="sr-only">统计月份</span><input class="input" type="month" min="1000-01" max="9999-12" data-ledger-month value="' + month + '"></label>' +
@@ -279,6 +441,7 @@ var Ledger = (function () {
     host.onclick = function (event) {
       var target = event.target;
       if (target.closest('[data-ledger-import]')) { openBillImport(); return; }
+      if (target.closest('[data-ledger-shortcut]')) { openShortcutGuide(); return; }
       var add = target.closest('[data-ledger-add]');
       if (add) { openEditor(null, add.dataset.ledgerAdd); return; }
       var edit = target.closest('[data-ledger-edit]');
@@ -319,9 +482,21 @@ var Ledger = (function () {
     };
   }
 
-  function openEditor(entry, type, date) {
-    var draft = entry || { type: type === 'income' ? 'income' : 'expense', date: (Store.ledgerDate(date) && date) || view.day || entryDate(currentMonth()), note: '' };
-    var categories = Store.LEDGER_CATEGORIES[draft.type];
+  function openEditor(entry, type, date, prefill) {
+    var seed = prefill || {};
+    var resolvedType = (entry && entry.type) || (seed.type === 'income' ? 'income' : (type === 'income' ? 'income' : 'expense'));
+    var resolvedDate = (entry && entry.date) || (Store.ledgerDate(seed.date) && seed.date) ||
+      (Store.ledgerDate(date) && date) || view.day || entryDate(currentMonth());
+    var categories = Store.LEDGER_CATEGORIES[resolvedType];
+    var resolvedCategory = (entry && entry.category) ||
+      (seed.category && categories.indexOf(seed.category) >= 0 ? seed.category : categories[0]);
+    var draft = entry || {
+      type: resolvedType,
+      date: resolvedDate,
+      category: resolvedCategory,
+      note: seed.note || ''
+    };
+    var initialAmount = entry ? (entry.amountCents / 100).toFixed(2) : (seed.amount || '');
     var savedAndClosed = false;
 
     function saveDraft(values, keepOpen) {
@@ -346,10 +521,19 @@ var Ledger = (function () {
       }
     }
 
+    var quickParseHTML = entry ? '' : (
+      '<div class="quick-parse" data-ledger-quick-parse>' +
+      '<label class="field__label" for="ledger-quick-text">从微信支付通知或短句自动填充</label>' +
+      '<div class="quick-parse__row">' +
+      '<input class="input" id="ledger-quick-text" type="text" data-ledger-quick-input placeholder="例如：微信支付付款 18.50元 二饭堂">' +
+      '<button type="button" class="btn btn--ghost btn--sm" data-ledger-quick-apply>识别填充</button>' +
+      '</div><p class="dim quick-parse__status" data-ledger-quick-status></p></div>'
+    );
+
     var modal = Modal.open({
       title: entry ? '编辑收支' : (draft.type === 'income' ? '记一笔收入' : '记一笔支出'),
       fields: [
-        { name: 'amount', label: '金额（元）', value: entry ? (entry.amountCents / 100).toFixed(2) : '',
+        { name: 'amount', label: '金额（元）', value: initialAmount,
           placeholder: '例如 12.50', hint: '大于 0，最多两位小数；单笔最高 9,999,999.99 元' },
         { name: 'type', label: '收支类型', type: 'select', value: draft.type,
           options: [{ value: 'expense', label: '支出' }, { value: 'income', label: '收入' }] },
@@ -357,6 +541,7 @@ var Ledger = (function () {
         { name: 'category', label: '分类', type: 'select', value: draft.category || categories[0], options: categories },
         { name: 'note', label: '备注', value: draft.note, wide: true, placeholder: '例如 午餐、公交、兼职结算（可留空）' }
       ],
+      html: quickParseHTML,
       buttons: [
         { label: '取消', className: 'btn--ghost' },
         !entry ? { label: '保存并继续', className: 'btn--ghost', close: false, onClick: function (values, api) {
@@ -373,12 +558,42 @@ var Ledger = (function () {
     amount.setAttribute('inputmode', 'decimal');
     amount.setAttribute('maxlength', '12');
     modal.body.querySelector('[name="note"]').setAttribute('maxlength', '200');
-    modal.body.querySelector('[name="type"]').onchange = function (event) {
-      var category = modal.body.querySelector('[name="category"]');
-      category.innerHTML = Store.LEDGER_CATEGORIES[event.target.value].map(function (name) {
+    function syncCategoryOptions(nextType, preferred) {
+      var list = Store.LEDGER_CATEGORIES[nextType] || Store.LEDGER_CATEGORIES.expense;
+      var categoryEl = modal.body.querySelector('[name="category"]');
+      categoryEl.innerHTML = list.map(function (name) {
         return '<option value="' + U.esc(name) + '">' + U.esc(name) + '</option>';
       }).join('');
+      categoryEl.value = (preferred && list.indexOf(preferred) >= 0) ? preferred : list[0];
+    }
+    modal.body.querySelector('[name="type"]').onchange = function (event) {
+      syncCategoryOptions(event.target.value, '');
     };
+    if (!entry) {
+      var quickInput = modal.body.querySelector('[data-ledger-quick-input]');
+      var quickApply = modal.body.querySelector('[data-ledger-quick-apply]');
+      var quickStatus = modal.body.querySelector('[data-ledger-quick-status]');
+      var applyQuick = function () {
+        var parsed = WeChatBill.parseQuickText(quickInput ? quickInput.value : '');
+        if (!parsed) {
+          if (quickStatus) quickStatus.textContent = '没识别到有效金额，请包含数字金额（如「二饭堂 18.5元」）。';
+          return;
+        }
+        var typeEl = modal.body.querySelector('[name="type"]');
+        typeEl.value = parsed.type;
+        syncCategoryOptions(parsed.type, parsed.category);
+        amount.value = (parsed.amountCents / 100).toFixed(2);
+        if (parsed.date) modal.body.querySelector('[name="date"]').value = parsed.date;
+        if (parsed.note) modal.body.querySelector('[name="note"]').value = parsed.note;
+        if (quickStatus) quickStatus.textContent = '已填充：' + (parsed.type === 'income' ? '收入' : '支出') + ' ¥' + amount.value + ' · ' + parsed.category;
+      };
+      if (quickApply) quickApply.addEventListener('click', applyQuick);
+      if (quickInput) {
+        quickInput.addEventListener('keydown', function (event) {
+          if (event.key === 'Enter' && !event.isComposing) { event.preventDefault(); applyQuick(); }
+        });
+      }
+    }
   }
 
   function removeEntry(id) {
@@ -403,6 +618,9 @@ var Ledger = (function () {
     selectMonth: selectMonth,
     shiftMonth: shiftMonth,
     renderPage: renderPage,
-    openEditor: openEditor
+    openEditor: openEditor,
+    openBillImport: openBillImport,
+    openShortcutGuide: openShortcutGuide,
+    openQuickFromQuery: openQuickFromQuery
   };
 })();

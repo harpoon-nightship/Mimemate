@@ -31,7 +31,7 @@ global.document = {
 global.requestAnimationFrame = (fn) => setTimeout(fn, 0);
 
 /* ---------- 载入模块（var 声明会成为全局） ---------- */
-['utils.js', 'store.js', 'ui.js', 'courses.js', 'importer.js', 'tasks.js', 'events.js', 'planner.js', 'grades.js', 'calendar.js', 'poster.js', 'review.js'].forEach((f) => {
+['utils.js', 'store.js', 'ui.js', 'courses.js', 'importer.js', 'wechat-bill.js', 'tasks.js', 'events.js', 'planner.js', 'grades.js', 'calendar.js', 'poster.js', 'review.js'].forEach((f) => {
   const code = fs.readFileSync(path.join(SRC, f), 'utf8');
   vm.runInThisContext(code, { filename: f });
 });
@@ -2547,6 +2547,27 @@ var cloudSeedBlocked = false;
 try { Store.seed(); } catch (error) { cloudSeedBlocked = true; }
 ok('登录同步账号后禁止用示例覆盖资料', cloudSeedBlocked);
 Store.useCloudAccount(null);
+
+/* ====================================================================== */
+section('51. 微信账单分类、快捷文本与路由参数解析');
+
+eq('支出餐饮关键词归类', WeChatBill.classify('expense', '二饭堂', '午餐', '商户消费'), '餐饮');
+eq('支出交通关键词归类', WeChatBill.classify('expense', '羊城通乘车码', '地铁', '商户消费'), '交通');
+eq('支出学习关键词归类', WeChatBill.classify('expense', '新华书店', '高等数学教材', '商户消费'), '学习');
+eq('收入奖学金关键词归类', WeChatBill.classify('income', '学校财务处', '国家奖学金', '转账'), '奖学金');
+eq('未命中关键词回退其他', WeChatBill.classify('expense', '某未知商户', '普通商品', '商户消费'), '其他');
+eq('商户脱敏去掉长数字单号', WeChatBill.cleanMerchant('二饭堂123456789012', ''), '二饭堂');
+eq('Excel 序列日期转换', WeChatBill.excelSerialToDateStr(46005.5), '2025-12-14 12:00:00');
+const xmlRows = WeChatBill.extractMatrixFromXml(
+  '<worksheet><sheetData><row r="1"><c r="A1" t="s"><v>0</v></c><c r="C1" t="inlineStr"><is><t>餐饮&amp;甜品</t></is></c></row></sheetData></worksheet>',
+  '<sst><si><t>交易时间</t></si></sst>'
+);
+eq('XML 共享字符串与跳列解析', xmlRows, [['交易时间', '', '餐饮&甜品']]);
+const qText = WeChatBill.parseQuickText('微信支付付款 18.50元 二饭堂');
+eq('快捷文本解析金额与分类', qText && [qText.type, qText.amountCents, qText.category, qText.note], ['expense', 1850, '餐饮', '二饭堂']);
+const qRoute = WeChatBill.parseQuickRoute('quick=expense&amount=23.5&note=' + encodeURIComponent('瑞幸咖啡'));
+eq('路由参数预填校验与自动分类', qRoute, { type: 'expense', amount: '23.50', date: '', category: '餐饮', note: '瑞幸咖啡' });
+eq('无效路由参数返回 null', WeChatBill.parseQuickRoute('foo=bar'), null);
 
 console.log('\n' + '='.repeat(52));
 console.log('通过 ' + pass + ' 项，失败 ' + fail + ' 项');
