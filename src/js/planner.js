@@ -757,6 +757,7 @@ var Planner = (function () {
       return ae - be;
     });
 
+    var flatCount = plans.filter(function (p) { return !hasNestedMilestones(p.milestones); }).length;
     var listHTML = plans.length ? plans.map(function (p) {
       var nested = hasNestedMilestones(p.milestones);
       var pr = nested ? treeProgress(p.milestones) : planProgress(p);
@@ -764,7 +765,8 @@ var Planner = (function () {
       var remain = planRemainText(p);
       var meta = TYPE_META[p.type] || TYPE_META.other;
       var range = p.start ? (U.fmtMD(U.parseDateTime(p.start)) + (p.end ? ' — ' + U.fmtMD(U.parseDateTime(p.end)) : '')) : '';
-      return '<article class="plan' + (nested ? ' plan--tree' : '') + '" data-id="' + U.esc(p.id) + '" style="--c:' + p.color + '">' +
+      var spanFull = nested || flatCount === 1;
+      return '<article class="plan' + (spanFull ? ' plan--tree' : '') + '" data-id="' + U.esc(p.id) + '" style="--c:' + p.color + '">' +
         '<header class="plan__head">' +
         '<div class="plan__head-main">' +
         '<span class="plan__type">' + U.esc(meta.label) + '</span>' +

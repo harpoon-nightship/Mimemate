@@ -8,13 +8,18 @@ var Settings = (function () {
 
   var openSections = new Set();
 
-  function section(key, label) {
+  function section(key, label, meta) {
     return '<details class="panel settings-section" data-settings-section="' + key + '"' +
-      (openSections.has(key) ? ' open' : '') + '><summary>' + label + '</summary>';
+      (openSections.has(key) ? ' open' : '') + '><summary><span class="settings-section__label">' + label + '</span>' +
+      (meta ? '<span class="settings-section__meta">' + U.esc(meta) + '</span>' : '') +
+      '</summary>';
   }
 
   function render(host) {
     var s = Store.settings();
+    var themeLabel = s.theme === 'dark' ? '深色' : (s.theme === 'light' ? '浅色' : '跟随系统');
+    var courseCount = Store.get().courses.length;
+    var periodCount = Store.periods().length;
     var cloudEnabled = typeof CloudSync !== 'undefined' && CloudSync.enabled();
     var cloudSignedIn = cloudEnabled && CloudSync.signedIn();
     var manualTransfer = '<div class="synccard">' +
@@ -30,7 +35,7 @@ var Settings = (function () {
     host.innerHTML =
       '<section class="panel" data-cloud-sync hidden></section>' +
       /* ---------- 学期 ---------- */
-      section('semester', '学期与显示') +
+      section('semester', '学期与显示', '第 ' + Store.currentWeek() + ' / ' + s.totalWeeks + ' 周 · ' + themeLabel) +
       '<div class="formgrid">' +
       field('姓名 / 昵称', '<input class="input" id="set-name" type="text" value="' + U.esc(s.studentName) + '" placeholder="会显示在首页问候语">') +
       field('学校', '<input class="input" id="set-school" type="text" value="' + U.esc(s.school) + '" placeholder="选填">') +
@@ -50,7 +55,7 @@ var Settings = (function () {
       '</details>' +
 
       /* ---------- 节次 ---------- */
-      section('periods', '上课节次') +
+      section('periods', '上课节次', periodCount + ' 节') +
       '<div class="periods" data-periods></div>' +
       '<div class="panel__actions">' +
       '<button type="button" class="btn btn--ghost btn--sm" data-period-add>+ 增加一节</button>' +
@@ -60,7 +65,7 @@ var Settings = (function () {
       '</div></details>' +
 
       /* ---------- 提醒 ---------- */
-      section('reminders', '提醒') +
+      section('reminders', '提醒', s.notify.enabled ? '已开启' : '未开启') +
       '<label class="switch switch--block"><input type="checkbox" id="set-notify"' + (s.notify.enabled ? ' checked' : '') +
       '><span class="switch__track"><span class="switch__thumb"></span></span>' +
       '<span class="switch__text"><b>启用提醒</b><em>页面打开时生效：上课前提醒 + DDL 提醒</em></span></label>' +
@@ -81,14 +86,14 @@ var Settings = (function () {
       '</div></details>' +
 
       /* ---------- 课程管理 ---------- */
-      section('courses', '课程管理') +
+      section('courses', '课程管理', courseCount + ' 门课') +
       '<div class="panel__actions">' +
       '<button type="button" class="btn btn--ghost btn--sm" data-import-courses>导入课表</button>' +
       '<button type="button" class="btn btn--primary btn--sm" data-add-course>+ 添加课程</button>' +
       '</div><div data-courselist></div></details>' +
 
       /* ---------- 数据 ---------- */
-      section('backup', '本机备份与导出') +
+      section('backup', '本机备份与导出', 'JSON / 日历 .ics / 同步码') +
       backupStatusHTML() +
       '<div class="panel__actions panel__actions--wrap">' +
       '<button type="button" class="btn btn--primary" data-export>导出备份（下载 JSON）</button>' +
@@ -111,7 +116,7 @@ var Settings = (function () {
       '</div></details></details>' +
 
       /* ---------- 反馈 ---------- */
-      section('feedback', '问题反馈') +
+      section('feedback', '问题反馈', '诊断信息 / Gitee') +
       '<textarea class="input input--area" rows="4" data-fb-text ' +
       'placeholder="比如：第三节的时间显示错了 / 想要一个每周回顾…（可以留空）"></textarea>' +
       '<div class="panel__actions panel__actions--wrap">' +
@@ -126,7 +131,7 @@ var Settings = (function () {
       '</details>' +
       '</details>' +
 
-      section('help', '帮助与版本') +
+      section('help', '帮助与版本', '__VERSION__') +
       '<p>先在「学期与显示」填写开学日期，再从「课表」导入课程。</p>' +
       '<p class="dim">版本 <b data-ver>__VERSION__</b></p>' +
       '<div class="panel__actions panel__actions--wrap">' +

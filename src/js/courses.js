@@ -335,7 +335,7 @@ var Courses = (function () {
       head += '<div class="wgrid__dayhead' + (isToday ? ' is-today' : '') + '" data-day="' + d + '">' +
         '<b>' + U.DAY_NAMES[d - 1] + '</b>' +
         '<span>' + (date.getMonth() + 1) + '/' + date.getDate() + '</span>' +
-        (dueN ? '<span class="wgrid__due" title="' + dueN + ' 项截止">📌' + dueN + '</span>' : '') +
+        (dueN ? '<span class="wgrid__due" title="' + dueN + ' 项截止"><i class="wgrid__duedot" aria-hidden="true"></i>' + dueN + '</span>' : '') +
         '</div>';
     }
 
@@ -369,7 +369,7 @@ var Courses = (function () {
           var label = dueK === U.dateKey(date2) ? '今天截止' :
             (dueK === U.dateKey(U.addDays(date2, 1)) ? '明天截止' : U.fmtMD(U.parseDateTime(t.due)) + '截止');
           return '<span class="wblock__task" data-open-task="' + U.esc(t.id) + '" title="' + U.esc(t.title) + '">' +
-            '📌 ' + U.esc(label) + '</span>';
+            '<i class="wblock__taskdot" aria-hidden="true"></i>' + U.esc(label) + '</span>';
         }).join('');
         return '<div class="wblock" data-id="' + U.esc(c.id) + '" title="' + U.esc(c.name) + '"' +
           ' style="top:' + (top + 3) + 'px;height:' + h + 'px;left:calc(' + (lane.index * w) + '% + 3px);width:calc(' + w + '% - 5px);' +

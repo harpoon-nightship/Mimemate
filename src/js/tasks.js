@@ -260,16 +260,16 @@ var Tasks = (function () {
       '<div class="task__top">' +
       (c ? '<span class="dot" style="--c:' + c.color + '"></span>' : '') +
       '<button type="button" class="task__title">' + U.esc(t.title) + '</button>' +
-      (t.priority > 1 ? '<span class="pr pr--' + pr.cls + '" title="' + pr.label + '优先级">' + pr.mark + '</span>' : '') +
+      (t.priority >= 3 ? '<span class="pr pr--p3" title="高优先级">高优先</span>' : '') +
       '</div>' +
       '<div class="task__meta">' +
       (t.due ? '<span class="task__due">' + U.fmtDateTime(t.due) + '</span>' : '<span class="task__due dim">无截止</span>') +
       chip(t) +
       (t.repeat === 'spaced'
-        ? '<span class="rep rep--spaced" title="间隔复习：勾掉后自动按 1/3/7/15/30 天排下一次">🔁 ' +
+        ? '<span class="rep rep--spaced" title="间隔复习：勾掉后自动按 1/3/7/15/30 天排下一次">' +
           spacedLabel(t) + '</span>'
         : (t.repeat && t.repeat !== 'none'
-          ? '<span class="rep" title="">🔁 ' + (REPEAT_META[t.repeat] || {}).label + '</span>' : '')) +
+          ? '<span class="rep">' + (REPEAT_META[t.repeat] || {}).label + '</span>' : '')) +
       (t.est ? '<span class="dim">约 ' + t.est + ' 小时</span>' : '') +
       '</div></div>' +
       /* 倒计时单独放右边一列：一屏十几条时，右边缘是一条能竖着扫的"还有多久" */
@@ -307,7 +307,7 @@ var Tasks = (function () {
       var sortedList = sorted(list);
       var shown = opts.limit ? sortedList.slice(0, opts.limit) : sortedList;
       html += '<section class="tgroup tgroup--' + g.cls + '">' +
-        '<h3 class="tgroup__head"><span class="tgroup__icon">' + g.icon + '</span>' +
+        '<h3 class="tgroup__head"><i class="tgroup__dot" aria-hidden="true"></i>' +
         U.esc(g.title) + '<span class="tgroup__count">' + list.length + '</span></h3>' +
         '<ul class="tlist">' + shown.map(function (t) { return rowHTML(t, now); }).join('') + '</ul>' +
         (opts.limit && sortedList.length > shown.length

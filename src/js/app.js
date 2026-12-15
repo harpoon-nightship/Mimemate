@@ -6,15 +6,19 @@
 var App = (function () {
   'use strict';
 
+  function navSvg(paths) {
+    return '<svg class="nav__svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + paths + '</svg>';
+  }
+
   var VIEWS = [
-    { key: 'today', label: '今日', icon: '☀', title: '今日概览' },
-    { key: 'schedule', label: '课表', icon: '▦', title: '我的课表' },
-    { key: 'tasks', label: '待办', icon: '✓', title: '待办任务' },
-    { key: 'planner', label: '规划', icon: '◨', title: '长期规划' },
-    { key: 'grades', label: '成绩', icon: '★', title: '成绩与绩点' },
-    { key: 'review', label: '总结', icon: '✎', title: '每日总结与反思' },
-    { key: 'settings', label: '设置', icon: '⚙', title: '设置与数据' },
-    { key: 'ledger', label: '记账', icon: '¥', title: '记账与收支' }
+    { key: 'today', label: '今日', icon: navSvg('<circle cx="12" cy="12" r="4"/><path d="M12 2.5v2.2M12 19.3v2.2M4.9 4.9l1.6 1.6M17.5 17.5l1.6 1.6M2.5 12h2.2M19.3 12h2.2M4.9 19.1l1.6-1.6M17.5 6.5l1.6-1.6"/>'), title: '今日概览' },
+    { key: 'schedule', label: '课表', icon: navSvg('<rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><path d="M3.5 9.5h17M9 9.5v10M15 9.5v10"/>'), title: '我的课表' },
+    { key: 'tasks', label: '待办', icon: navSvg('<rect x="3.5" y="3.5" width="17" height="17" rx="4"/><path d="M8.5 12.2l2.4 2.4 4.8-5.1"/>'), title: '待办任务' },
+    { key: 'planner', label: '规划', icon: navSvg('<rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M8 3v3.5M16 3v3.5M3.5 10h17M8 14.5h3M13 14.5h3M8 17.8h3"/>'), title: '长期规划' },
+    { key: 'grades', label: '成绩', icon: navSvg('<path d="M4 19h16M7 15.5v-4.5M12 15.5V7.5M17 15.5v-6"/>'), title: '成绩与绩点' },
+    { key: 'review', label: '总结', icon: navSvg('<path d="M4 19.5h4.2L19 8.7a2 2 0 0 0 0-2.8l-.9-.9a2 2 0 0 0-2.8 0L4.5 15.8 4 19.5Z"/><path d="M13.8 6.5l3.7 3.7"/>'), title: '每日总结与反思' },
+    { key: 'settings', label: '设置', icon: navSvg('<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.08a1.65 1.65 0 0 0 .92-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.08a1.65 1.65 0 0 0 1.51.92H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/>'), title: '设置与数据' },
+    { key: 'ledger', label: '记账', icon: navSvg('<rect x="3" y="6" width="18" height="13" rx="2.5"/><path d="M16 12.5h5M16 12.5a1.5 1.5 0 1 0 0 .01M6.5 6V4.5A1.5 1.5 0 0 1 8 3h8a1.5 1.5 0 0 1 1.5 1.5V6"/>'), title: '记账与收支' }
   ];
   // 导航里设置排最后，数字快捷键沿用 VIEWS 的顺序。
   var navItems = VIEWS.filter(function (v) { return v.key !== 'settings'; })

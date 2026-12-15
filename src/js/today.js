@@ -113,8 +113,12 @@ var Today = (function () {
       '<div class="today__date"><b>' + today.getDate() + '</b>' +
       '<span>' + (today.getMonth() + 1) + '月 · ' + U.DAY_NAMES[(today.getDay() + 6) % 7] + '</span></div>' +
       '<div class="today__intro"><h2>' + greeting() + (s.studentName ? '，' + U.esc(s.studentName) : '') + '</h2>' +
-      '<p class="dim">今天 ' + classCount + ' 节课 · ' + evItems.length + ' 个活动</p></div>' +
-      '</div>';
+      '<p class="dim">第 ' + weekNo + ' 周 · 今天 ' + classCount + ' 节课' + (evItems.length ? ' · ' + evItems.length + ' 个活动' : '') + '</p></div>' +
+      '<div class="today__kpis" aria-label="今日概要">' +
+      '<div class="today__kpi"><b>' + classCount + '</b><span>今日课程</span></div>' +
+      '<div class="today__kpi' + (counts.overdue ? ' is-warn' : '') + '"><b>' + counts.open + '</b><span>未完成待办</span></div>' +
+      '<div class="today__kpi"><b>' + counts.done + '</b><span>已完成</span></div>' +
+      '</div></div>';
 
     var upcoming = Tasks.sorted(Store.get().tasks.filter(function (t) {
       return !t.done && U.parseDateTime(t.due);

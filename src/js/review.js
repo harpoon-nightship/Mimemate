@@ -364,44 +364,47 @@ var Review = (function () {
 
   function formPanel(rec, f) {
     var r = (rec && rec.ratings) || emptyRatings();
-    return '<section class="panel"><div class="panel__head"><h3>' +
+    return '<section class="panel revform"><div class="panel__head"><h3>' +
       (pageDate === keyOf() ? '今天的总结' : pageDate + ' 的总结') + '</h3>' +
       '<span class="dim">' + (rec ? '写过了，随时能改' : '两分钟写完') + '</span></div>' +
 
-      '<label class="field"><span class="field__label">① 今天做了什么</span>' +
+      '<div class="revform__fields">' +
+      '<label class="field"><span class="field__label">1. 今天做了什么</span>' +
       '<textarea class="input input--area" rows="3" data-rev-did>' +
       esc(rec ? rec.did : factsLine(f)) + '</textarea></label>' +
 
-      '<label class="field"><span class="field__label">② 想明白了什么</span>' +
+      '<label class="field"><span class="field__label">2. 想明白了什么</span>' +
       '<textarea class="input input--area" rows="3" data-rev-learned ' +
       'placeholder="哪一步卡住了、为什么、下次怎么绕开">' +
       esc(rec ? rec.learned : '') + '</textarea></label>' +
 
-      '<label class="field"><span class="field__label">③ 明天先做什么</span>' +
+      '<label class="field"><span class="field__label">3. 明天先做什么</span>' +
       '<input class="input" type="text" maxlength="200" data-rev-next ' +
       'placeholder="一句话。存下来之后可以一键变成任务" value="' + esc(rec ? rec.next : '') + '"></label>' +
 
       '<div class="revpage__two">' +
-      '<label class="field"><span class="field__label">④ 今天最值得的一件事</span>' +
+      '<label class="field"><span class="field__label">4. 今天最值得的一件事</span>' +
       '<input class="input" type="text" maxlength="200" data-rev-win ' +
       'placeholder="哪怕很小 —— 写下来才知道什么在起作用" value="' + esc(rec ? rec.win : '') + '"></label>' +
-      '<label class="field"><span class="field__label">⑤ 最大的时间黑洞</span>' +
+      '<label class="field"><span class="field__label">5. 最大的时间黑洞</span>' +
       '<input class="input" type="text" maxlength="200" data-rev-drain ' +
       'placeholder="刷手机 / 宿舍闲聊 / 反复切任务…" value="' + esc(rec ? rec.drain : '') + '"></label>' +
       '</div>' +
       '<label class="field field--inline"><span class="field__label">大概浪费了</span>' +
       '<input class="input input--inline" type="number" min="0" max="1440" step="10" data-rev-drainmin ' +
       'value="' + esc((rec && rec.drainMin) || '') + '"><span class="dim">分钟</span></label>' +
+      '</div>' +
 
-      '<div class="revpage__sub">给自己打个分（1~5，点一下就选；再点一下取消）</div>' +
+      '<div class="revform__rating-block">' +
+      '<div class="revpage__sub">状态自评（1~5，点选后再次点击可取消）</div>' +
       '<div class="rates">' + DIMS.map(function (d) {
         return '<div class="rate"><span class="rate__label" title="' + esc(d.hint) + '">' + esc(d.label) + '</span>' +
           '<span class="rate__dots">' + [1, 2, 3, 4, 5].map(function (v) {
             return '<button type="button" class="rate__dot' + (r[d.key] === v ? ' is-on' : '') +
               '" data-rate="' + d.key + '" data-val="' + v + '">' + v + '</button>';
           }).join('') + '</span>' +
-          '<span class="rate__val dim">' + (r[d.key] ? stars(r[d.key]) : '没评') + '</span></div>';
-      }).join('') + '</div>' +
+          '<span class="rate__val dim">' + (r[d.key] ? stars(r[d.key]) : '未评') + '</span></div>';
+      }).join('') + '</div></div>' +
 
       '<div class="revpage__btns">' +
       '<button type="button" class="btn btn--primary btn--sm" data-rev-save>保存</button>' +
